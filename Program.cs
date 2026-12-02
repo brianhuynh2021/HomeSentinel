@@ -34,7 +34,7 @@ app.Use(async (context,next) => {
 });
 var demoUser=Environment.GetEnvironmentVariable("HOMESENTINEL_USER")??"demo";
 var demoPassword=Environment.GetEnvironmentVariable("HOMESENTINEL_PASSWORD")??"local-demo-change-me";
-var allowBasic=!bool.TryParse(Environment.GetEnvironmentVariable("ALLOW_DEMO_BASIC_AUTH"),out var basicEnabled)||basicEnabled;
+var allowBasic=bool.TryParse(Environment.GetEnvironmentVariable("ALLOW_DEMO_BASIC_AUTH"),out var basicEnabled)&&basicEnabled;
 var identities=app.Services.GetRequiredService<IdentityStore>();
 var distributedQuota=app.Services.GetRequiredService<DistributedQuota>();
 app.Use(async (context,next) => {
