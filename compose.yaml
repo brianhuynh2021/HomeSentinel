@@ -65,6 +65,11 @@ services:
       redis: {condition: service_healthy}
       kafka: {condition: service_healthy}
       topic-init: {condition: service_completed_successfully}
+  edge:
+    image: nginx:1.25-alpine
+    volumes:
+      - ./deploy/scale/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on: [api]
   worker:
     build: .
     command: ["--worker"]
@@ -84,7 +89,7 @@ services:
       - ./deploy/observability/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus-data:/prometheus
     ports: ["127.0.0.1:9090:9090"]
-    depends_on: [api, gateway, worker, postgres-exporter, redis-exporter]
+    depends_on: [api, gateway, worker, postgres-exporter, redis-exporter, nginx-exporter]
   postgres-exporter-init:
     image: postgres:16-alpine
     profiles: [observability]
@@ -114,6 +119,11 @@ services:
       REDIS_ADDR: redis://redis:6379
     depends_on:
       redis: {condition: service_healthy}
+  nginx-exporter:
+    image: nginx/nginx-prometheus-exporter:1.5.3
+    profiles: [observability]
+    command: ["--nginx.scrape-uri=http://edge:8081/stub_status"]
+    depends_on: [edge]
   grafana:
     image: grafana/grafana:11.5.2
     profiles: [observability]

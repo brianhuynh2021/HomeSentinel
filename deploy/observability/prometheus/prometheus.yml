@@ -32,3 +32,6 @@ scrape_configs:
   - job_name: homesentinel-redis
     static_configs:
       - targets: [redis-exporter:9121]
+  - job_name: homesentinel-nginx
+    static_configs:
+      - targets: [nginx-exporter:9113]

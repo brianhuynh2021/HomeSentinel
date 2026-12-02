@@ -2,7 +2,7 @@ groups:
   - name: homesentinel-local
     rules:
       - alert: HomeSentinelScrapeTargetDown
-        expr: up{job=~"homesentinel-api|homesentinel-gateway|homesentinel-worker|homesentinel-redpanda|homesentinel-postgres|homesentinel-redis"} == 0
+        expr: up{job=~"homesentinel-api|homesentinel-gateway|homesentinel-worker|homesentinel-redpanda|homesentinel-postgres|homesentinel-redis|homesentinel-nginx"} == 0
         for: 1m
         labels:
           severity: warning
@@ -89,3 +89,11 @@ groups:
         annotations:
           summary: "HomeSentinel is using over 80% of PostgreSQL connections"
           description: "Check API/worker pool sizing, slow queries and leaked connections before the database refuses new sessions."
+      - alert: HomeSentinelNginxStatusUnavailable
+        expr: nginx_up == 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "HomeSentinel Nginx edge metrics cannot reach stub_status"
+          description: "Check the internal Nginx status listener and exporter connection."
