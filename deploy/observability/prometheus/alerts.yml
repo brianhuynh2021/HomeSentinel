@@ -33,3 +33,11 @@ groups:
         annotations:
           summary: "HomeSentinel gateway failed to publish events"
           description: "One or more gateway publish failures occurred during the last five minutes."
+      - alert: HomeSentinelQuotaStoreUnavailable
+        expr: sum(increase(homesentinel_quota_store_failures_total[5m])) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "HomeSentinel rejected requests because Redis quota storage failed"
+          description: "The API fails closed when the shared quota store is unavailable; restore Redis connectivity."

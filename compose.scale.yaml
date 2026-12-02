@@ -2,7 +2,8 @@ services:
   api:
     ports: !reset []
     environment:
-      API_REQUESTS_PER_MINUTE: 10000
+      API_REQUESTS_PER_MINUTE: ${API_REQUESTS_PER_MINUTE:-10000}
+      TRUST_PROXY_HEADERS: "true"
   worker:
     ports: !reset []
   edge:

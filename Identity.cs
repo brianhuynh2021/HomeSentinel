@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Security.Claims;
 using Npgsql;
+using StackExchange.Redis;
 
 record LoginInput(string Username, string Password, string? TenantId = null);
 record CreateTenantInput(string Name);
@@ -94,7 +95,12 @@ static class IdentityEndpoints {
  public static bool CanWrite(ClaimsPrincipal user) => user.FindFirst(ClaimTypes.Role)?.Value is "owner" or "member";
  public static bool IsOwner(ClaimsPrincipal user) => user.FindFirst(ClaimTypes.Role)?.Value=="owner";
  public static void MapIdentity(this WebApplication app) {
-  app.MapPost("/api/auth/login",async (LoginInput input,IdentityStore identities)=>await identities.Login(input) is { } result?Results.Ok(result):Results.Unauthorized()).RequireRateLimiting("auth-login");
+  app.MapPost("/api/auth/login",async (LoginInput input,HttpContext context,IdentityStore identities,DistributedQuota quota)=>{
+   QuotaDecision limit;try{limit=await quota.ConsumeLoginAsync(input.Username,quota.ClientIp(context));}catch(RedisException){Observability.QuotaUnavailable();context.Response.Headers.RetryAfter="2";return Results.Json(new {message="Dịch vụ giới hạn đăng nhập tạm thời không khả dụng."},statusCode:503);}
+   if(!limit.Allowed){Observability.RateLimited();context.Response.Headers.RetryAfter=limit.RetryAfterSeconds.ToString();context.Response.Headers["X-RateLimit-Limit"]=limit.Limit.ToString();context.Response.Headers["X-RateLimit-Remaining"]="0";return Results.Json(new {message="Đăng nhập quá nhiều lần. Hãy thử lại sau."},statusCode:429);}
+   context.Response.Headers["X-RateLimit-Limit"]=limit.Limit.ToString();context.Response.Headers["X-RateLimit-Remaining"]=limit.Remaining.ToString();
+   return await identities.Login(input) is { } result?Results.Ok(result):Results.Unauthorized();
+  });
   app.MapGet("/api/auth/session",(HttpContext ctx)=>Results.Ok(new {authenticated=true,user=ctx.User.Identity?.Name,tenantId=ctx.User.FindFirst("tenant_id")?.Value,role=ctx.User.FindFirst(ClaimTypes.Role)?.Value}));
   app.MapPost("/api/auth/users",async (CreateMemberInput input,HttpContext ctx,IdentityStore identities)=>{
    if(ctx.User.FindFirst(ClaimTypes.Role)?.Value!="owner")return Results.StatusCode(403);

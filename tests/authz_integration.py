@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Exercise local bearer login, membership roles, password change, and revocation."""
 import base64, datetime, json, os, time, urllib.error, urllib.request, uuid
-from auth_client import owner_authorization, setting
+from auth_client import clear_login_quotas, owner_authorization, setting
 
 BASE=os.environ.get('HOMESENTINEL_URL','http://localhost:8080').rstrip('/')
 OWNER=setting('HOMESENTINEL_USER','demo')
 OWNER_PASSWORD=setting('HOMESENTINEL_PASSWORD','local-demo-change-me')
+clear_login_quotas()
 owner=owner_authorization()
 username='authz-'+uuid.uuid4().hex[:12]
 password='Member-test-'+uuid.uuid4().hex

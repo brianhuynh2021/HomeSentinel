@@ -2,19 +2,10 @@ using System.Text.Json;
 using System.Security.Claims;
 using Confluent.Kafka;
 using Npgsql;
-using System.Threading.RateLimiting;
+using StackExchange.Redis;
 
 if (args.Contains("--gateway")) { await GatewayApp.Run(args); return; }
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddRateLimiter(options => {
- options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
- options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context => RateLimitPartition.GetFixedWindowLimiter(
-  partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-  factory: _ => new FixedWindowRateLimiterOptions { PermitLimit = int.TryParse(Environment.GetEnvironmentVariable("API_REQUESTS_PER_MINUTE"), out var limit) ? Math.Clamp(limit, 30, 10000) : 600, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
- options.AddPolicy("auth-login", context => RateLimitPartition.GetFixedWindowLimiter(
-  partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-  factory: _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
-});
 var rawDatabase=Environment.GetEnvironmentVariable("DATABASE_URL") ?? "Host=localhost;Port=5432;Database=homesentinel;Username=homesentinel;Password=homesentinel";
 var poolSize=int.TryParse(Environment.GetEnvironmentVariable("DB_POOL_MAX"),out var configuredPool)?Math.Clamp(configuredPool,1,100):10;
 var databaseBuilder=new NpgsqlConnectionStringBuilder(rawDatabase){MaxPoolSize=poolSize,Timeout=5,CommandTimeout=15};
@@ -26,6 +17,9 @@ builder.Services.AddSingleton<Database>();
 builder.Services.AddSingleton<IdentityStore>();
 builder.Services.AddSingleton<Producer>();
 builder.Services.AddSingleton<HomeSecurity>();
+var redisOptions=ConfigurationOptions.Parse(Environment.GetEnvironmentVariable("REDIS_URL")??"localhost:6379");redisOptions.AbortOnConnectFail=false;redisOptions.ConnectTimeout=3000;redisOptions.SyncTimeout=3000;redisOptions.AsyncTimeout=3000;
+builder.Services.AddSingleton<IConnectionMultiplexer>(_=>ConnectionMultiplexer.Connect(redisOptions));
+builder.Services.AddSingleton<DistributedQuota>();
 builder.Services.AddHttpClient("gateway", client => { client.BaseAddress = new Uri(Environment.GetEnvironmentVariable("GATEWAY_URL") ?? "http://localhost:8081"); client.Timeout = TimeSpan.FromSeconds(8); });
 if (args.Contains("--worker")) builder.Services.AddHostedService<HomeWorker>();
 var app = builder.Build();
@@ -38,11 +32,11 @@ app.Use(async (context,next) => {
  if(context.Request.Path.StartsWithSegments("/api/auth")){context.Response.Headers["Cache-Control"]="no-store";context.Response.Headers["Pragma"]="no-cache";}
  await next();
 });
-app.UseRateLimiter();
 var demoUser=Environment.GetEnvironmentVariable("HOMESENTINEL_USER")??"demo";
 var demoPassword=Environment.GetEnvironmentVariable("HOMESENTINEL_PASSWORD")??"local-demo-change-me";
 var allowBasic=!bool.TryParse(Environment.GetEnvironmentVariable("ALLOW_DEMO_BASIC_AUTH"),out var basicEnabled)||basicEnabled;
 var identities=app.Services.GetRequiredService<IdentityStore>();
+var distributedQuota=app.Services.GetRequiredService<DistributedQuota>();
 app.Use(async (context,next) => {
  if (!context.Request.Path.StartsWithSegments("/api") || context.Request.Path=="/api/health" || context.Request.Path=="/api/auth/login") { await next(); return; }
  var header=context.Request.Headers.Authorization.ToString();ClaimsPrincipal? principal=null;
@@ -54,7 +48,14 @@ app.Use(async (context,next) => {
  } catch { }
  else if(header.StartsWith("Bearer ",StringComparison.Ordinal)) principal=identities.ValidateToken(header[7..]);
  if(principal is null){context.Response.StatusCode=401;context.Response.Headers.WWWAuthenticate="Bearer";return;}
- context.User=principal;await next();
+ context.User=principal;
+ if(context.User.FindFirst("tenant_id")?.Value is not { } tenant){context.Response.StatusCode=403;return;}
+ try {
+  var quota=await distributedQuota.ConsumeTenantAsync(tenant);
+  if(!quota.Allowed){Observability.RateLimited();context.Response.StatusCode=429;context.Response.Headers.RetryAfter=quota.RetryAfterSeconds.ToString();context.Response.Headers["X-RateLimit-Limit"]=quota.Limit.ToString();context.Response.Headers["X-RateLimit-Remaining"]="0";await context.Response.WriteAsJsonAsync(new {message="Đã vượt hạn mức request của household. Hãy thử lại sau."});return;}
+  context.Response.Headers["X-RateLimit-Limit"]=quota.Limit.ToString();context.Response.Headers["X-RateLimit-Remaining"]=quota.Remaining.ToString();
+ } catch(RedisException) {Observability.QuotaUnavailable();context.Response.StatusCode=503;context.Response.Headers.RetryAfter="2";await context.Response.WriteAsJsonAsync(new {message="Dịch vụ giới hạn request tạm thời không khả dụng."});return;}
+ await next();
 });
 
 await app.Services.GetRequiredService<Database>().Initialize();
@@ -64,7 +65,11 @@ if (!args.Contains("--worker")) {
  app.UseDefaultFiles(); app.UseStaticFiles();
  app.MapIdentity();
  app.MapHomeSecurity(); app.MapGatewayProxy();
- app.MapGet("/api/health", async (Database db) => { try { await using var c = await db.Open(); return Results.Ok(new { status = "ok", database = "connected" }); } catch { return Results.StatusCode(503); } });
+ app.MapGet("/api/health", async (Database db,IConnectionMultiplexer redis) => {
+  try { await using var c = await db.Open(); } catch { return Results.Json(new {status="degraded",database="unavailable",quotaStore="unknown"},statusCode:503); }
+  try { await redis.GetDatabase().PingAsync(); } catch { return Results.Json(new {status="degraded",database="connected",quotaStore="unavailable"},statusCode:503); }
+  return Results.Ok(new {status="ok",database="connected",quotaStore="connected"});
+ });
  app.MapGet("/api/events/{id}", async (string id,HttpContext ctx,Database db) => ctx.User.FindFirst("tenant_id")?.Value is { } tenant&&await db.EventStatus(tenant,id) is { } status ? Results.Ok(status) : Results.NotFound(new { message = "Event đang chờ xử lý hoặc không tồn tại." }));
 }
 await app.RunAsync();

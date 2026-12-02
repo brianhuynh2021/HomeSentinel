@@ -1,5 +1,5 @@
 """Shared test helper for owner bearer credentials."""
-import json, os, pathlib, urllib.request
+import json, os, pathlib, subprocess, urllib.request
 
 BASE=os.environ.get('HOMESENTINEL_URL','http://localhost:8080').rstrip('/')
 _authorization=None
@@ -22,3 +22,9 @@ def owner_authorization():
         with urllib.request.urlopen(request,timeout=15) as response:
             _authorization='Bearer '+json.load(response)['accessToken']
     return _authorization
+
+def clear_login_quotas():
+    """Isolate local auth integration tests from prior attempts; only login quota keys are removed."""
+    keys=subprocess.run(['docker','compose','exec','-T','redis','redis-cli','--scan','--pattern','homesentinel:quota:v1:login-*'],check=True,capture_output=True,text=True).stdout.splitlines()
+    if keys:
+        subprocess.run(['docker','compose','exec','-T','redis','redis-cli','DEL',*keys],check=True,stdout=subprocess.DEVNULL)
