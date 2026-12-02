@@ -98,7 +98,7 @@ Each process exposes Prometheus text metrics at `/metrics` and a process livenes
 
 Run `python3 tests/metrics_integration.py` and `python3 tests/authz_integration.py` against the running Compose stack. The authorization integration check creates a second household and verifies home, rule, event-status and gateway-outbox isolation. It also creates test identities and leaves the household record in the local database.
 
-For a small local end-to-end load probe, run `EVENTS=10 CONCURRENCY=2 python3 scripts/load_test.py`. It sends synthetic heartbeats through the gateway and polls the processing status, reporting acknowledgement and observed completion percentiles. Polling and client concurrency affect the measurements, and the script creates persisted events. Results are exploratory and do not establish production capacity, p99 SLOs, or 99.99% availability.
+For a local end-to-end load probe, run `EVENTS=100 CONCURRENCY=20 python3 scripts/load_test.py`. It sends synthetic heartbeats through the gateway, retries edge HTTP 429 responses with backoff, and reports acknowledgement/completion percentiles and throttle counts. Polling and client concurrency affect the measurements, and the script creates persisted events. The [system design doc](docs/system-design-100m.md) records one 100-event reference run. Results are exploratory and do not establish production capacity, p99 SLOs, or 99.99% availability.
 
 ## Local demo sign-in
 
