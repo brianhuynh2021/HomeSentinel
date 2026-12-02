@@ -22,9 +22,13 @@ Mục tiêu đề xuất: ingestion availability 99,99% trên 30 ngày; ingestio
 
 Chạy benchmark end-to-end steady state, burst và soak với phân phối tải, payload, retry và cấu hình được ghi lại; đo p50/p95/p99, lỗi, backlog, consumer lag, resource saturation và recovery. Diễn tập mất broker/zone/region, restart, replay, database failover và restore. Không tuyên bố 1 tỷ request/ngày hoặc 99,99% trước khi có số liệu phù hợp.
 
+Repo có `scripts/http_scale.js` cho k6 với ba luồng độc lập: API đọc, event camera và heartbeat. Mặc định 10/5/10 request/s trong 30 giây phù hợp smoke test qua local edge. Workload mục tiêu theo giả định tải là khoảng 11.574 API read/s, 5.556 event/s và 33.333 heartbeat/s trung bình, trước peak/retry. Phải chạy bằng nhiều load generator, cấp đủ RAM/network, dùng token pool từ household test độc lập để tránh tạo một hot tenant, và đặt quota đúng với phân phối tenant. Cùng một k6 process hoặc token/household không thể chứng minh tải production. Soak dài, burst, fault injection, Kafka lag/backlog và phục hồi vẫn là gates bắt buộc.
+
 ### Local reference run (2026-12-02)
 
 On one Docker Desktop host with the local scale profile (2 API containers, 3 workers, one Redpanda node, one PostgreSQL primary, one Redis node, one SQLite gateway), `EVENTS=100 CONCURRENCY=20 THROTTLE_RETRY_SECONDS=30 python3 scripts/load_test.py` accepted and processed 100/100 synthetic heartbeats in 9.80 seconds (10.2 events/s). Gateway acknowledgement p50/p95/p99 was 162/2,165/4,056 ms; end-to-end p50/p95/p99 was 1,530/4,725/6,509 ms. The run encountered 309 HTTP 429 responses, all from the local Nginx edge; it retried them with backoff. No API-level quota rejections or transient API failures occurred in this run. Local Nginx is intentionally capped at 30 requests/second per source IP; polling contributes substantial request load. This is a reproducible local smoke benchmark, not representative of a distributed production workload and not evidence for the 100-million-user, billion-request or availability targets.
+
+`DURATION=10s docker run --rm -v "$PWD:/work" -w /work -e HOMESENTINEL_URL=http://host.docker.internal:8080 grafana/k6:latest run scripts/http_scale.js` delivered the default 10 API reads/s, 5 camera events/s and 10 heartbeats/s through the local edge. The run reported 253 HTTP requests, 0 failed requests, 0 failed checks, and p95 HTTP latency of 26.13 ms; PostgreSQL showed 151 `k6-*` events processed. This short single-host smoke run is useful for validating the endpoint mix and dashboard metrics only. It does not prove sustained throughput, production p99, or availability objectives.
 
 ## Tenant isolation and scale implementation status
 
