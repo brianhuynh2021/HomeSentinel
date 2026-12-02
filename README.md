@@ -1,0 +1,103 @@
+# HomeSentinel — camera event processing demo
+
+A home security portfolio demo focused on camera events, a durable .NET gateway, Kafka-compatible Redpanda, a .NET worker and PostgreSQL. A phone browser detects basic motion locally; other person and vehicle detections are simulated. This is not an alarm system or a theft detector.
+
+## Start
+
+Run `docker compose up -d --build` in this directory, then open http://localhost:8080. Docker Desktop and Docker Compose are required. Stop without deleting data with `docker compose down`. View logs with `docker compose logs -f api worker gateway`.
+
+Redis remains provisioned in Compose for future work and is not used by the current home pipeline.
+
+## Architecture
+
+Phone browser or simulator → .NET gateway (SQLite outbox) → Redpanda → .NET worker → PostgreSQL → home dashboard. Broker acknowledgement and worker processing are separate. This demo uses at-least-once delivery with idempotent database processing, not exactly-once delivery.
+
+The [large-scale system design](docs/system-design-100m.md) is a proposal, not an implementation or benchmark.
+
+## Home monitoring (simulated)
+
+Open the home dashboard. The three configured camera zones are the front yard, gate and back yard. Use **Tạo sự kiện thử** to simulate a person near a vehicle, an unknown vehicle, a vehicle leaving a zone, or a camera heartbeat. Select **01:00 giả lập** to test the default 23:00–05:00 person rule at any time of day. The timestamp is intentionally simulated, not evidence of an actual occurrence.
+
+The rule form enables/disables each alert kind, sets the Vietnam-time person-alert window and duration threshold (equal start/end means all day). Other vehicle rules apply at all hours. Camera status uses a five-minute heartbeat timeout; the worker checks for offline cameras about every 30 seconds. Any simulated event counts as a heartbeat. Simulated cameras do not automatically send heartbeats; expect them to become offline unless events are sent. Mark an alert **Đã kiểm tra** or **Báo nhầm**. Notifications can be enabled via the button and work only while the home view is visible and the browser polls; polling pauses when the tab is hidden and refreshes on return; this is not background web push.
+
+The simulator now first saves events through the local gateway outbox; the gateway publishes them to `home-events` on Kafka, then a separate consumer stores event IDs, event history and matching alerts together in a PostgreSQL transaction before committing the offset. The direct `/api/home/events` endpoint remains available for testing the consumer without the gateway. Alerts of the same kind for the same camera are grouped into fixed five-minute event-time windows; windows can split a continuous event at their boundary. Invalid broker messages go to `home-events-dead-letter`. Camera events and rule settings can be inspected through `GET /api/home`; `PUT /api/home/rule` changes the rule, `POST /api/home/events` submits an event, and `POST /api/home/alerts/{id}/review` records a review. Event delivery status is available through `GET /api/events/{eventId}`. The simulator follows its latest event through the gateway, broker and worker; the event ID is kept for the current browser session. `GET /api/gateway/events/{eventId}` reports its outbox state. Broker acknowledgement and worker processing are distinct; the view reports unknown if it cannot confirm the state.
+
+```bash
+python3 tests/home_integration.py
+python3 tests/journey_integration.py
+python3 tests/phone_camera_integration.py
+```
+
+The phone camera can detect basic motion, but this feature has **no person detector, ALPR, video or image storage, polygon zone editor, background push, or identity system**. Fixed named zones and the simulator are demonstrations; the system cannot identify theft or guarantee safety. Only use synthetic data until access control, encrypted transport, media retention and a real camera integration are designed and implemented.
+
+## Local-first home gateway
+
+The gateway is a separate .NET process; it starts independently of Kafka, PostgreSQL, Redis and the main API. Its durable SQLite outbox is stored in the `gateway-data` Docker volume (not the container filesystem). The main dashboard at port 8080 proxies gateway requests; the gateway itself also accepts events at `http://localhost:8081/events` even if the main API is unavailable. Both are bound to localhost for this demo. It does not capture or store camera video.
+
+```text
+Simulated camera → local gateway → SQLite outbox → Kafka → .NET home worker → PostgreSQL
+                         ↑               │
+                         └── save first  └── retry when Kafka is reachable
+```
+
+To demonstrate: open **An ninh tại nhà**, click **Mô phỏng mất kết nối**, submit one or more simulated camera events, then observe **EVENT ĐANG CHỜ**. Click **Kết nối lại Kafka**; the pending count falls after Kafka acknowledges each publish and the worker eventually shows the event. The simulation pauses forwarding; it does not disconnect the physical network and a publish already in flight may still finish. Gateway and Kafka connection status are polled every five seconds while that page is open.
+
+The gateway responds only after committing the event to SQLite (WAL and `synchronous=FULL`). A single sender publishes pending records in insertion order and marks them published after the Kafka acknowledgement. If it crashes between publish and marking, the same event ID can be sent again; the worker's PostgreSQL uniqueness constraint prevents duplicate effects. The gateway rejects reuse of an ID with different content. **Published means Kafka acknowledged the message, not that the consumer finished processing it.** `GET /api/events/{id}` checks the latter. Broker status is a periodically refreshed connectivity observation and can briefly lag behind reality.
+
+```bash
+python3 tests/gateway_integration.py
+```
+
+This test stops and restarts the project’s Kafka container and gateway and checks durable queueing, broker recovery, duplicate IDs and end-to-end processing. It always tries to start Kafka again if interrupted by a test failure. Do not run it while depending on this local demo for another task. To stop the project without erasing saved data use `docker compose down`; `docker compose down -v` deletes the demo's PostgreSQL and gateway volumes.
+
+SQLite cannot protect against storage failure, a full disk, a deleted volume, power loss exceeding device guarantees, or theft of the local device. The queue currently grows without an automatic retention policy. Losing Internet alone does not interrupt this setup when all services remain reachable over the local Docker network. There is no remote monitoring, camera adapter, 4G failover, UPS integration or real video recording. The demo gateway and APIs have no authentication; do not expose them to untrusted networks or real cameras.
+
+## Phone camera (local motion detection)
+
+In **An ninh tại nhà**, choose a zone and select **Bật camera điện thoại**. The browser requests camera permission, shows a live preview and compares low-resolution frames locally. A motion event is saved to the gateway (at most one every 30 seconds); a heartbeat is sent roughly every 60 seconds while watching. The **Chuyển động từ camera điện thoại** rule controls whether motion creates an alert. Filter **Nhật ký camera** by camera or event type, and use **Xem thêm** to page through saved events. No video or images are uploaded or stored.
+
+To schedule the camera, set **Tự bật từ** and **đến** (default 23:00–05:00 in the device’s local time), then select **Bật lịch camera** and grant camera permission. The camera may briefly open for permission before waiting outside the scheduled window. The schedule is active only while this page remains open; it is not saved across reloads. Keep the home screen visible and the device awake: the browser stops the camera when the page is hidden or the view is changed, and resumes it when visible again during the window if permission remains available. **Tắt lịch** or **Dừng camera** disables the schedule and stops capture. Browser restrictions, sleep and timer throttling can delay or prevent scheduled starts and stops; this is not unattended background monitoring.
+
+The detector is a basic image-difference heuristic, sensitive to lighting and camera shake; it cannot recognize a person, vehicle, theft or license plate. It stops when the page is hidden or the user leaves the home screen, and there is no background recording or push. The gateway must be reachable for events to be saved; a browser offline queue is not implemented. Camera access requires HTTPS or localhost. The current Compose setup binds to localhost and has no authentication or TLS, so a phone cannot directly access it as configured. A protected HTTPS deployment with authentication is required before using it from another device; do not expose this demo or use real footage until that work is done.
+
+### Optional: phone access on the same LAN
+
+The optional Caddy proxy adds HTTPS and HTTP Basic authentication for a local demo; it is not production identity, rate limiting or a substitute for network isolation. Use a trusted private network and synthetic data only. The phone and computer must be on the same LAN. Caddy creates its own local CA; each phone must explicitly trust that CA for the camera to work. Do not bypass a browser certificate warning.
+
+1. Find the computer's reachable LAN IP and create a strong password. In a terminal, create a Caddy bcrypt hash without putting the password in shell history:
+
+   ```bash
+   read -s -p 'Demo password: ' HOMESENTINEL_DEMO_PASSWORD; echo
+   export PHONE_AUTH_HASH="$(docker run --rm caddy:2.8.4-alpine caddy hash-password --plaintext "$HOMESENTINEL_DEMO_PASSWORD")"
+   unset HOMESENTINEL_DEMO_PASSWORD
+   export PHONE_HOST='192.168.1.100' # replace with the computer's LAN IP
+   docker compose -f compose.yaml -f compose.phone.yaml up -d --build
+   ```
+
+2. Export Caddy's root certificate to a file and transfer it securely to the phone:
+
+   ```bash
+   docker compose -f compose.yaml -f compose.phone.yaml cp phone-https:/data/caddy/pki/authorities/local/root.crt ./phone-demo-root.crt
+   ```
+
+   Install and explicitly trust this local CA on the phone using the phone OS's certificate settings. Remove the trust and certificate after testing. Never share the private key. The certificate file itself is public, but installing a CA grants it broad trust on that device.
+3. On the phone, open `https://<computer-LAN-IP>:8443`, sign in with username `viewer` and the password used above, then open **An ninh tại nhà** and choose **Bật camera điện thoại**. Grant camera access when prompted. The browser may require the CA to be trusted before showing the app.
+4. Stop LAN access with `docker compose -f compose.yaml -f compose.phone.yaml stop phone-https`. Remove the copied root certificate and phone trust after use. `PHONE_HOST` must match the address in the URL; changing IP requires restarting the proxy with the new value. Device trust and LAN setup vary by OS and have not been verified on a physical phone in this demo.
+
+### Phone access without the Caddy container
+
+If Docker cannot pull the optional proxy image, the Python standard-library proxy can forward HTTPS to the existing API on localhost. It requires Python 3 and OpenSSL on the computer. Use it only on a trusted LAN with demo data; it is not a production security boundary. Start the main Compose stack first. On macOS, find the Wi-Fi IPv4 with `ipconfig getifaddr en0` (the interface can differ), then run:
+
+```bash
+python3 scripts/phone_https.py --host 192.168.1.100  # replace with your computer's LAN IPv4
+```
+
+Enter a strong password of at least 12 ASCII characters when prompted. The script prints the HTTPS address and the public `root.crt` path. Transfer **only that certificate**, never `root.key` or `server.key`, to the phone via a trusted channel; install and explicitly trust it in the phone's OS settings. Adding a CA grants broad trust on that phone, so remove it after testing. Open the printed address on the same Wi-Fi, sign in as `viewer`, and allow camera access only when ready. The device must trust the certificate; do not bypass certificate warnings. Stop the proxy with Ctrl+C. Certificates are local, generated for the chosen IP and expire. For an expired certificate, rename the corresponding `.phone-dev/<IP>` directory, restart the proxy to generate a new CA, and reinstall trust; a new IP uses a separate directory. The HTTPS proxy provides no brute-force protection and must not be exposed to the public Internet.
+
+## Operational metrics (local demo)
+
+Each process exposes Prometheus text metrics at `/metrics` and a process liveness endpoint at `/livez`. Local Compose binds API, gateway and worker to `127.0.0.1` ports 8080, 8081 and 8082 respectively. For example, run `curl http://localhost:8082/metrics`. Counters cover HTTP requests and errors, total request duration, worker events committed, duplicate and invalid events, worker failures and gateway publish successes/failures. Values are per process, reset on restart and are not end-to-end latency, histograms, availability SLOs or distributed traces. `livez` only means the process can respond; it is not a dependency readiness guarantee. Do not expose these endpoints to untrusted networks.
+
+Run `python3 tests/metrics_integration.py` against the running Compose stack. Monitoring collection, alerts, tenant isolation, real authentication, HA and scalability testing remain future work.
+
+For a small local end-to-end load probe, run `EVENTS=10 CONCURRENCY=2 python3 scripts/load_test.py`. It sends synthetic heartbeats through the gateway and polls the processing status, reporting acknowledgement and observed completion percentiles. Polling and client concurrency affect the measurements, and the script creates persisted events. Results are exploratory and do not establish production capacity, p99 SLOs, or 99.99% availability.

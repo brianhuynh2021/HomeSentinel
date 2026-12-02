@@ -1,0 +1,10 @@
+bin/
+obj/
+data/
+gateway-data/
+
+phone-demo-root.crt
+
+.phone-dev/
+
+.ua/

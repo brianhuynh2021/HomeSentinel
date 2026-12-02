@@ -1,0 +1,38 @@
+name: HomeSentinel CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify PWA shell routing
+        run: node tests/pwa_shell_test.js
+      - name: Build and start demo
+        run: docker compose up -d --build
+      - name: Wait for API
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:8080/api/health; then exit 0; fi
+            sleep 2
+          done
+          docker compose ps -a
+          docker compose logs --tail=100 api worker
+          exit 1
+      - name: Exercise home and gateway event flows
+        run: |
+          python3 tests/home_integration.py
+          python3 tests/journey_integration.py
+          python3 tests/phone_camera_integration.py
+          python3 tests/metrics_integration.py
+          python3 tests/phone_https_integration.py
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose logs --tail=150
+      - name: Stop containers
+        if: always()
+        run: docker compose down -v

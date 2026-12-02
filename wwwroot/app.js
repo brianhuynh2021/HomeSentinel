@@ -1,0 +1,179 @@
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function api(path, options) { const response = await fetch(path, options); const data = await response.json(); if (!response.ok) throw new Error(data.message || data.error || 'Không thể xử lý yêu cầu.'); return data; }
+const post = (path, body) => api(path, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body || {})});
+const homeTypes={person_near_vehicle:'Người gần xe',unknown_vehicle:'Xe chưa nhận diện',vehicle_departed:'Xe rời khu vực',motion_detected:'Chuyển động',heartbeat:'Heartbeat'};
+let homeSnapshot; let knownHomeAlertIds=null; let notificationsEnabled=false;
+let lastHomeUpdate = null; let homeRequestSequence = 0;
+function showHomeFreshness(stale) {
+  const el = $('#home-freshness');
+  el.classList.toggle('stale', stale);
+  const last = lastHomeUpdate ? ' Lần cập nhật gần nhất: ' + lastHomeUpdate.toLocaleTimeString('vi-VN') + '.' : '';
+  el.textContent = stale ? 'Chưa cập nhật được trạng thái camera; thông tin bên dưới có thể đã cũ.' + last : 'Đã cập nhật trạng thái camera lúc ' + lastHomeUpdate.toLocaleTimeString('vi-VN') + '.';
+}
+async function refreshHome(updateRule=false){const sequence=++homeRequestSequence;try{const data=await api('/api/home');if(sequence!==homeRequestSequence)return;const loadRule=updateRule || !homeSnapshot;lastHomeUpdate=new Date();showHomeFreshness(false);homeSnapshot=data;const openAlerts=data.alerts.filter(a=>a.status==='open');if(knownHomeAlertIds && notificationsEnabled && Notification.permission==='granted')for(const alert of openAlerts)if(!knownHomeAlertIds.has(alert.id))new Notification('HomeSentinel · '+alert.title,{body:alert.zone+' · Mở ứng dụng để kiểm tra.'});knownHomeAlertIds=new Set(data.alerts.map(a=>a.id));$('#home-alert-count').textContent=data.alerts.filter(a=>a.status==='open').length;$('#home-cameras').innerHTML=data.cameras.map(c=>`<div class="card camera-card"><div class="camera-icon">⌁</div><div><strong>${esc(c.zone)}</strong><p>${esc(c.name)}</p><small class="${c.online?'online':'offline'}">${c.online?'● Đang gửi tín hiệu':'● Chưa có tín hiệu gần đây'}</small></div></div>`).join('');$('#home-alerts').innerHTML=data.alerts.map(a=>`<article class="home-alert"><div class="alert-symbol">!</div><div class="home-alert-body"><strong>${esc(a.title)}</strong><p>${esc(a.detail)}</p><small>${esc(a.zone)} · ${new Date(a.createdAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}</small><div class="home-actions">${a.status==='open'?`<button class="row-button" data-home-review="${esc(a.id)}" data-status="reviewed">Đã kiểm tra</button> <button class="row-button" data-home-review="${esc(a.id)}" data-status="false_alarm">Báo nhầm</button>`:`<span class="tag">${a.status==='reviewed'?'Đã kiểm tra':'Báo nhầm'}</span>`}</div></div></article>`).join('')||'<p class="empty-home">Chưa có cảnh báo. Hãy thử tạo sự kiện mô phỏng.</p>';if(loadRule){const r=data.rule;$('#home-rule-controls').disabled=false;$('#rule-motion').checked=r.motionEnabled;$('#rule-person').checked=r.personEnabled;$('#rule-unknown').checked=r.unknownEnabled;$('#rule-departure').checked=r.departureEnabled;$('#rule-offline').checked=r.offlineEnabled;$('#rule-start').value=r.startHour;$('#rule-end').value=r.endHour;$('#rule-seconds').value=r.minimumSeconds;}}catch(err){if(sequence!==homeRequestSequence)return;showHomeFreshness(true);}}
+let incidentCursor = null, incidentRequest = 0;
+async function loadIncidents(append = false) {
+  const sequence=++incidentRequest, button=$('#incident-more'), message=$('#incident-message');
+  button.disabled=true; message.textContent='Đang tải nhật ký…';
+  const params=new URLSearchParams();
+  if ($('#incident-camera').value) params.set('camera',$('#incident-camera').value);
+  if ($('#incident-type').value) params.set('type',$('#incident-type').value);
+  if (append && incidentCursor) {params.set('beforeAt',incidentCursor.at);params.set('beforeId',incidentCursor.id);}
+  try {
+    const page=await api('/api/home/incidents?'+params);
+    if(sequence!==incidentRequest)return;
+    const rows=page.items.map(e=>`<div class="event-row"><span class="event-dot"></span><div><strong>${esc(homeTypes[e.type]||e.type)}</strong><p>${esc(e.zone)} · ${esc(e.camera)}${e.plate?' · '+esc(e.plate):''}</p></div><time>${new Date(e.occurredAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}</time></div>`).join('');
+    if(append) $('#home-events').insertAdjacentHTML('beforeend',rows); else $('#home-events').innerHTML=rows||'<p class="empty-home">Không có sự kiện phù hợp.</p>';
+    incidentCursor=page.nextAt&&page.nextId?{at:page.nextAt,id:page.nextId}:null;
+    button.hidden=!incidentCursor;message.textContent='';
+  } catch {if(sequence===incidentRequest)message.textContent='Không tải được nhật ký. Hãy kiểm tra kết nối và thử lại.';}
+  finally {if(sequence===incidentRequest)button.disabled=false;}
+}
+for(const selector of ['#incident-camera','#incident-type']) $(selector).addEventListener('change',()=>loadIncidents());
+$('#incident-more').onclick=()=>loadIncidents(true);
+$('#home-reload').onclick=()=>(refreshHome(true),loadIncidents());
+$('#home-notifications').onclick=async()=>{const msg=$('#home-sim-message');if(!('Notification' in window)){msg.textContent='Trình duyệt không hỗ trợ thông báo.';return;}try{const permission=await Notification.requestPermission();notificationsEnabled=permission==='granted';msg.className=notificationsEnabled?'status-message success':'status-message';msg.textContent=notificationsEnabled?'Đã bật thông báo khi trang này đang hiển thị.':'Bạn chưa cho phép thông báo.';if(notificationsEnabled)$('#home-notifications').textContent='Thông báo đã bật';}catch{msg.textContent='Không thể bật thông báo trên trình duyệt này.';}};
+$('#home-rule-form').onsubmit=async e=>{e.preventDefault();const msg=$('#home-rule-message');try{await api('/api/home/rule',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({motionEnabled:$('#rule-motion').checked,personEnabled:$('#rule-person').checked,unknownEnabled:$('#rule-unknown').checked,departureEnabled:$('#rule-departure').checked,offlineEnabled:$('#rule-offline').checked,startHour:Number($('#rule-start').value),endHour:Number($('#rule-end').value),minimumSeconds:Number($('#rule-seconds').value)})});msg.className='status-message success';msg.textContent='Đã lưu quy tắc.';await refreshHome();}catch(err){msg.className='status-message';msg.textContent=err.message;}};
+let gatewayState=null;
+async function refreshGateway(){try{const state=await api('/api/gateway/status');gatewayState=state;$('#gateway-broker').textContent=state.paused?'Đang tạm ngắt':state.brokerState==='online'?'Đã kết nối':state.brokerState==='offline'?'Mất kết nối':'Đang kiểm tra';$('#gateway-pending').textContent=state.pending;$('#gateway-published').textContent=state.published;$('#gateway-last').textContent=state.lastPublished?new Date(state.lastPublished).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}):'Chưa có';$('#gateway-toggle').disabled=false;$('#gateway-toggle').textContent=state.paused?'Kết nối lại Kafka':'Mô phỏng mất kết nối';$('#gateway-note').textContent=state.paused?'Đã tạm dừng gửi event. Event mới vẫn được lưu tại gateway.':state.lastError||'Đã gửi tới Kafka không có nghĩa là worker đã xử lý xong.';}catch(err){gatewayState=null;$('#gateway-broker').textContent='Gateway không phản hồi';for(const key of ['pending','published','last'])$('#gateway-'+key).textContent='—';$('#gateway-toggle').disabled=true;$('#gateway-note').textContent=err.message;}}
+$('#gateway-toggle').onclick=async()=>{if(!gatewayState)return;const button=$('#gateway-toggle');button.disabled=true;try{await api('/api/gateway/connection',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({paused:!gatewayState.paused})});await refreshGateway();}catch(err){$('#gateway-note').textContent=err.message;button.disabled=false;}};
+$('#home-sim-form').onsubmit=async e=>{e.preventDefault();const msg=$('#home-sim-message');const button=e.target.querySelector('button[type=submit]');button.disabled=true;msg.textContent='Đang lưu sự kiện tại gateway…';try{let occurredAt=new Date();if($('#home-time').value==='night'){const vietnam=new Date(Date.now()+7*3600000);occurredAt=new Date(Date.UTC(vietnam.getUTCFullYear(),vietnam.getUTCMonth(),vietnam.getUTCDate(),1-7));}const event={eventId:crypto.randomUUID(),cameraId:$('#home-camera').value,type:$('#home-type').value,occurredAt:occurredAt.toISOString(),durationSeconds:Number($('#home-duration').value),plate:$('#home-plate').value.trim()||null};await post('/api/gateway/events',event);trackJourney(event.eventId);msg.className='status-message success';msg.textContent='Đã lưu trên gateway. Event sẽ xuất hiện trong nhật ký sau khi worker xử lý.';await refreshGateway();setTimeout(()=>loadIncidents(),1500);}catch(err){msg.className='status-message';msg.textContent=err.message;}finally{button.disabled=false;}};
+document.addEventListener('click',async e=>{const button=e.target.closest('[data-home-review]');if(!button)return;button.disabled=true;try{await post('/api/home/alerts/'+encodeURIComponent(button.dataset.homeReview)+'/review',{status:button.dataset.status});await refreshHome();}catch(err){$('#home-sim-message').textContent=err.message;button.disabled=false;}});
+refreshGateway();setInterval(()=>{if(!document.hidden && !$('#view-home').hidden){refreshHome();refreshGateway();refreshJourney();}},5000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden && !$('#view-home').hidden){refreshHome();refreshGateway();refreshJourney();}});
+refreshHome(true);
+loadIncidents();
+$('#today').textContent=new Date().toLocaleDateString('vi-VN',{day:'numeric',month:'long',year:'numeric'});if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
+
+// The cached shell is available offline; live data and actions still require the server.
+function updateConnectivity() { const status = $('#connection-status'); status.hidden = navigator.onLine; status.textContent = navigator.onLine ? '' : 'Bạn đang ngoại tuyến. Dữ liệu trực tiếp và thao tác cần kết nối; gateway vẫn lưu sự kiện khi có thể truy cập gateway cục bộ.'; }
+window.addEventListener('online', () => { updateConnectivity(); if(!document.hidden && !$('#view-home').hidden){refreshHome();refreshGateway();refreshJourney();} });
+window.addEventListener('offline', () => { ++homeRequestSequence; updateConnectivity(); showHomeFreshness(true); });
+updateConnectivity();
+let installPrompt;
+window.addEventListener('beforeinstallprompt', event => { event.preventDefault(); installPrompt = event; $('#install-app').hidden = false; });
+$('#install-app').addEventListener('click', async () => { if (!installPrompt) return; const prompt = installPrompt; installPrompt = null; $('#install-app').hidden = true; await prompt.prompt(); });
+window.addEventListener('appinstalled', () => { installPrompt = null; $('#install-app').hidden = true; });
+
+// Follow one locally saved event without treating broker acknowledgement as processing.
+let journeyId = null;
+try { journeyId = sessionStorage.getItem('homesentinel-journey-id'); } catch {}
+function trackJourney(id) {
+  journeyId = id;
+  try { sessionStorage.setItem('homesentinel-journey-id', id); } catch {}
+  refreshJourney();
+}
+async function refreshJourney() {
+  const id = journeyId;
+  if (!id) return;
+  const card = $('#event-journey'); card.hidden = false;
+  $('#journey-id').textContent = 'Mã sự kiện · ' + id;
+  try {
+    const [gatewayResponse, processedResponse] = await Promise.all([
+      fetch('/api/gateway/events/' + encodeURIComponent(id)),
+      fetch('/api/events/' + encodeURIComponent(id))
+    ]);
+    if (id !== journeyId) return;
+    if (!gatewayResponse.ok) throw new Error('Không thể xác nhận trạng thái trên gateway.');
+    const gateway = await gatewayResponse.json();
+    if (!processedResponse.ok && processedResponse.status !== 404) throw new Error('Không thể xác nhận trạng thái xử lý.');
+    const result = processedResponse.ok ? await processedResponse.json() : null;
+    if (id !== journeyId) return;
+    const processed = result?.status === 'processed';
+    const rejected = result?.status === 'rejected';
+    const published = gateway.state === 'published' || processed || rejected;
+    $('#journey-local').classList.add('done');
+    $('#journey-broker').classList.toggle('done', published);
+    $('#journey-worker').classList.toggle('done', processed);
+    $('#journey-state').textContent = processed ? 'Đã xử lý' : rejected ? 'Cần kiểm tra' : published ? 'Đang chờ worker' : 'Đang chờ đồng bộ';
+    $('#journey-detail').textContent = processed ? 'Worker đã ghi nhận sự kiện vào cơ sở dữ liệu.' : rejected ? 'Worker từ chối: ' + (result.error || 'Không rõ nguyên nhân.') : published ? 'Kafka đã nhận. Event có thể chưa được xử lý.' : 'Event đã lưu tại gateway và sẽ được thử gửi lại.';
+  } catch {
+    if (id !== journeyId) return;
+    for (const step of ['local','broker','worker']) $('#journey-' + step).classList.remove('done');
+    $('#journey-state').textContent = 'Chưa xác nhận';
+    $('#journey-detail').textContent = 'Không thể tải trạng thái hiện tại. Thử lại khi kết nối ổn định.';
+  }
+}
+if (journeyId) refreshJourney();
+
+// Video stays in the browser. A simple frame difference detects motion, not people or vehicles.
+let phoneStream=null, phoneTimer=null, previousFrame=null, lastMotion=0, lastHeartbeat=0, sendingMotion=false;
+let scheduleEnabled=false, scheduleTimer=null, cameraStarting=false, cameraGeneration=0;
+function stopPhoneCamera(reason='Camera đã dừng.') {
+  cameraGeneration++;
+  if(phoneTimer) clearInterval(phoneTimer);phoneTimer=null;
+  phoneStream?.getTracks().forEach(track=>track.stop());phoneStream=null;previousFrame=null;
+  const video=$('#phone-video');video.srcObject=null;video.hidden=true;$('#phone-placeholder').hidden=false;
+  $('#phone-start').hidden=false;$('#phone-stop').hidden=true;$('#phone-status').textContent=reason;
+}
+async function startPhoneCamera(scheduleProbe=false){
+  if(cameraStarting || phoneStream)return false;
+  cameraStarting=true;const generation=cameraGeneration;
+  const button=$('#phone-start');button.disabled=true;
+  try {
+    if(!navigator.mediaDevices?.getUserMedia) throw new Error('Cần HTTPS hoặc localhost và trình duyệt hỗ trợ camera.');
+    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+    if(generation!==cameraGeneration || document.hidden || $('#view-home').hidden){stream.getTracks().forEach(track=>track.stop());return false;}
+    phoneStream=stream;
+    if(scheduleProbe && !withinPhoneSchedule()){stopPhoneCamera('Lịch đã bật; camera sẽ mở trong khung giờ đã chọn khi trang hiển thị.');return true;}
+    const video=$('#phone-video');video.srcObject=phoneStream;video.hidden=false;$('#phone-placeholder').hidden=true;await video.play();
+    if(generation!==cameraGeneration || !phoneStream)return false;
+    button.hidden=true;$('#phone-stop').hidden=false;lastHeartbeat=0;lastMotion=0;$('#phone-status').textContent='Đang quan sát. Chuyển động được gửi tối đa một lần mỗi 30 giây.';
+    const canvas=document.createElement('canvas');canvas.width=64;canvas.height=48;const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    phoneStream.getVideoTracks()[0].addEventListener('ended',()=>stopPhoneCamera('Camera đã ngừng. Hãy bật lại nếu muốn tiếp tục.'));
+    phoneTimer=setInterval(async()=>{
+      if(!phoneStream || video.readyState<2 || sendingMotion)return;
+      ctx.drawImage(video,0,0,64,48);const pixels=ctx.getImageData(0,0,64,48).data;const gray=new Uint8Array(64*48);let changed=0;
+      for(let i=0;i<gray.length;i++){let j=i*4;gray[i]=(pixels[j]+pixels[j+1]+pixels[j+2])/3;if(previousFrame && Math.abs(gray[i]-previousFrame[i])>30)changed++;}
+      const motion=previousFrame && changed/gray.length>.15;previousFrame=gray;
+      const now=Date.now();const sendMotion=motion && now-lastMotion>=30000;const sendHeartbeat=now-lastHeartbeat>=60000;if(!sendMotion && !sendHeartbeat)return;
+      if(sendMotion)lastMotion=now;lastHeartbeat=now;sendingMotion=true;
+      const event={eventId:crypto.randomUUID(),cameraId:$('#phone-zone').value,type:sendMotion?'motion_detected':'heartbeat',occurredAt:new Date().toISOString(),durationSeconds:0,plate:null};
+      try{await post('/api/gateway/events',event);if(sendMotion){trackJourney(event.eventId);$('#phone-status').textContent='Đã lưu sự kiện chuyển động tại gateway; chờ xử lý.';}await refreshGateway();setTimeout(()=>{refreshHome();if(sendMotion)loadIncidents();},2000);}
+      catch{$('#phone-status').textContent='Không gửi được sự kiện. Kiểm tra kết nối; video không được lưu.';}finally{sendingMotion=false;}
+    },1000);
+    return true;
+  }catch(error){stopPhoneCamera(error.message||'Không thể mở camera. Kiểm tra quyền truy cập.');return false;}finally{button.disabled=false;cameraStarting=false;}
+}
+$('#phone-start').onclick=()=>startPhoneCamera();
+function withinPhoneSchedule() {
+  const start=$('#phone-schedule-start').value, end=$('#phone-schedule-end').value;
+  if(!start || !end || start===end)return false;
+  const now=new Date(), current=now.getHours()*60+now.getMinutes();
+  const minutes=value=>Number(value.slice(0,2))*60+Number(value.slice(3,5));
+  const a=minutes(start), b=minutes(end);
+  return a<b ? current>=a && current<b : current>=a || current<b;
+}
+function disablePhoneSchedule() {
+  scheduleEnabled=false;clearInterval(scheduleTimer);scheduleTimer=null;
+  $('#phone-schedule-enable').hidden=false;$('#phone-schedule-disable').hidden=true;
+}
+async function checkPhoneSchedule() {
+  if(!scheduleEnabled)return;
+  if(document.hidden || $('#view-home').hidden){if(phoneStream)stopPhoneCamera('Camera đã dừng vì trang không hiển thị.');return;}
+  if(!withinPhoneSchedule()){if(phoneStream || cameraStarting)stopPhoneCamera('Ngoài khung giờ: camera đã tắt.');return;}
+  if(!phoneStream && !cameraStarting){
+    if(!await startPhoneCamera()){disablePhoneSchedule();$('#phone-status').textContent+=' Lịch đã tắt; hãy kiểm tra quyền camera và bật lại.';}
+  }
+}
+$('#phone-schedule-enable').onclick=async()=>{
+  const start=$('#phone-schedule-start').value,end=$('#phone-schedule-end').value;
+  if(!start || !end || start===end){$('#phone-status').textContent='Chọn giờ bắt đầu và kết thúc khác nhau.';return;}
+  if(document.hidden || $('#view-home').hidden)return;
+  const button=$('#phone-schedule-enable');button.disabled=true;
+  const ok=phoneStream ? true : await startPhoneCamera(true);button.disabled=false;
+  if(!ok)return;
+  scheduleEnabled=true;button.hidden=true;$('#phone-schedule-disable').hidden=false;
+  scheduleTimer=setInterval(checkPhoneSchedule,10000);await checkPhoneSchedule();
+};
+$('#phone-schedule-disable').onclick=()=>{disablePhoneSchedule();stopPhoneCamera('Đã tắt lịch và camera.');};
+for(const id of ['#phone-schedule-start','#phone-schedule-end'])$(id).addEventListener('change',()=>{
+  if(scheduleEnabled && (!$('#phone-schedule-start').value || !$('#phone-schedule-end').value || $('#phone-schedule-start').value===$('#phone-schedule-end').value)){disablePhoneSchedule();stopPhoneCamera('Giờ không hợp lệ; lịch đã tắt.');return;}
+  checkPhoneSchedule();
+});
+$('#phone-stop').onclick=()=>{disablePhoneSchedule();stopPhoneCamera();};
+document.addEventListener('visibilitychange',()=>{if(document.hidden && (phoneStream || cameraStarting))stopPhoneCamera('Camera đã dừng vì trang không còn hiển thị.');else if(!document.hidden)checkPhoneSchedule();});
+document.querySelectorAll('.nav').forEach(button=>button.addEventListener('click',()=>{if(button.dataset.view!=='home' && (phoneStream || cameraStarting))stopPhoneCamera('Camera đã dừng khi rời màn hình giám sát.');else if(button.dataset.view==='home')checkPhoneSchedule();}));
+
+$('#phone-zone').addEventListener('change',()=>{previousFrame=null;lastHeartbeat=0;});

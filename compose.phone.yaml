@@ -1,0 +1,18 @@
+# Optional LAN HTTPS proxy. The normal demo remains bound to localhost.
+services:
+  phone-https:
+    image: caddy:2.8.4-alpine
+    environment:
+      PHONE_HOST: ${PHONE_HOST:?Set PHONE_HOST to the computer LAN IP}
+      PHONE_AUTH_HASH: ${PHONE_AUTH_HASH:?Set PHONE_AUTH_HASH to a Caddy password hash}
+    ports:
+      - "${PHONE_BIND:-0.0.0.0}:${PHONE_PORT:-8443}:443"
+    volumes:
+      - ./deploy/phone/Caddyfile:/etc/caddy/Caddyfile:ro
+      - phone-caddy-data:/data
+      - phone-caddy-config:/config
+    depends_on:
+      - api
+volumes:
+  phone-caddy-data:
+  phone-caddy-config:
