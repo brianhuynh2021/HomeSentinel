@@ -3,7 +3,7 @@
 import json, subprocess, time, urllib.request, urllib.error, uuid
 from datetime import datetime, timezone
 from auth_client import owner_authorization
-GATEWAY='http://localhost:8081'; API='http://localhost:8080'
+GATEWAY='http://localhost:8081'; API='http://localhost:8080';TENANT='local-demo'
 def request(base,method,path,body=None):
  req=urllib.request.Request(base+path,None if body is None else json.dumps(body).encode(),{'Content-Type':'application/json','Authorization':owner_authorization()},method=method)
  try:
@@ -18,14 +18,14 @@ def wait(predicate,timeout=90):
   time.sleep(1)
  raise AssertionError(f'timed out waiting; last error={error}')
 def cmd(*args):subprocess.run(['docker','compose',*args],check=True,stdout=subprocess.DEVNULL)
-def new_event():return {'eventId':str(uuid.uuid4()),'cameraId':'back','type':'heartbeat','occurredAt':datetime.now(timezone.utc).isoformat(),'durationSeconds':0,'plate':None}
-def status():return request(GATEWAY,'GET','/status')[1]
+def new_event():return {'eventId':str(uuid.uuid4()),'cameraId':'back','type':'heartbeat','occurredAt':datetime.now(timezone.utc).isoformat(),'durationSeconds':0,'plate':None,'tenantId':TENANT}
+def status():return request(GATEWAY,'GET','/status?tenantId='+TENANT)[1]
 def processed(event):return request(API,'GET','/api/events/'+event['eventId'])[0]==200
 wait(lambda:request(GATEWAY,'GET','/health')[0]==200)
 initial_paused=status()['paused']
 try:
  # The simulation pause is durable, as is the queue itself.
- assert request(GATEWAY,'PUT','/connection',{'paused':True})[0]==200
+ assert request(GATEWAY,'PUT','/connection?tenantId='+TENANT,{'paused':True})[0]==200
  time.sleep(2)
  baseline=status()['pending'];one=new_event()
  assert request(GATEWAY,'POST','/events',one)[0]==202
@@ -34,7 +34,7 @@ try:
  assert status()['pending']==baseline+1
  cmd('restart','gateway');wait(lambda:request(GATEWAY,'GET','/health')[0]==200)
  assert status()['paused'] and status()['pending']==baseline+1
- assert request(GATEWAY,'PUT','/connection',{'paused':False})[0]==200
+ assert request(GATEWAY,'PUT','/connection?tenantId='+TENANT,{'paused':False})[0]==200
  wait(lambda:processed(one));wait(lambda:status()['pending']==baseline)
  # Stop the broker, not the gateway or database. Restore it even if a check fails.
  cmd('stop','kafka')
@@ -49,4 +49,4 @@ try:
  wait(lambda:status()['pending']==baseline,timeout=120)
  print('PASS: durable SQLite enqueue, duplicate/conflict, pause, gateway restart, actual Kafka outage, recovery and processing')
 finally:
- request(GATEWAY,'PUT','/connection',{'paused':initial_paused})
+ request(GATEWAY,'PUT','/connection?tenantId='+TENANT,{'paused':initial_paused})

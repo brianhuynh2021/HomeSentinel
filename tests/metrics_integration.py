@@ -12,7 +12,7 @@ def metric(port, name):
 
 before_worker = metric(8082, 'homesentinel_events_processed_total')
 before_gateway = metric(8081, 'homesentinel_gateway_published_total')
-event = dict(eventId=str(uuid.uuid4()), cameraId='front', type='heartbeat', occurredAt=datetime.now(timezone.utc).isoformat(), durationSeconds=0, plate=None)
+event = dict(eventId=str(uuid.uuid4()), cameraId='front', type='heartbeat', occurredAt=datetime.now(timezone.utc).isoformat(), durationSeconds=0, plate=None, tenantId='local-demo')
 request = urllib.request.Request('http://localhost:8081/events', json.dumps(event).encode(), {'Content-Type':'application/json'}, method='POST')
 with urllib.request.urlopen(request, timeout=5) as response:
     assert response.status == 202

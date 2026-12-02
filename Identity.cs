@@ -5,13 +5,14 @@ using System.Security.Claims;
 using Npgsql;
 
 record LoginInput(string Username, string Password, string? TenantId = null);
+record CreateTenantInput(string Name);
 record CreateMemberInput(string Username, string Password, string Role = "member");
 record RoleInput(string Role);
 record ChangePasswordInput(string CurrentPassword,string NewPassword);
 record SessionIdentity(string UserId, string Username, string TenantId, string Role, DateTimeOffset ExpiresAt);
 record LoginResult(string AccessToken, string TokenType, DateTimeOffset ExpiresAt, SessionIdentity User);
 
-sealed class IdentityStore(Database database) {
+sealed class IdentityStore(Database database,HomeSecurity homes) {
  readonly byte[] signingKey = LoadSigningKey();
  static byte[] LoadSigningKey(){var configured=Environment.GetEnvironmentVariable("AUTH_SIGNING_KEY");if(string.IsNullOrWhiteSpace(configured))throw new InvalidOperationException("Set a private AUTH_SIGNING_KEY with at least 32 bytes.");var key=Encoding.UTF8.GetBytes(configured);if(key.Length<32)throw new InvalidOperationException("AUTH_SIGNING_KEY must contain at least 32 bytes.");return key;}
  static byte[] PasswordHash(string password, byte[] salt) => Rfc2898DeriveBytes.Pbkdf2(password, salt, 600_000, HashAlgorithmName.SHA512, 64);
@@ -33,11 +34,13 @@ sealed class IdentityStore(Database database) {
   if(!userExists){var salt=RandomNumberGenerator.GetBytes(16);var hash=$"pbkdf2-sha512$600000${Encode(salt)}${Encode(PasswordHash(password,salt))}";await using var seed=new NpgsqlCommand("INSERT INTO auth_users(user_id,username,password_hash) VALUES('local-demo-owner',@username,@hash) ON CONFLICT DO NOTHING",c,tx);seed.Parameters.AddWithValue("username",username);seed.Parameters.AddWithValue("hash",hash);await seed.ExecuteNonQueryAsync();}
   await using var membership=new NpgsqlCommand("INSERT INTO auth_memberships(user_id,tenant_id,role) SELECT user_id,'local-demo','owner' FROM auth_users WHERE username=@username ON CONFLICT DO NOTHING",c,tx);membership.Parameters.AddWithValue("username",username);await membership.ExecuteNonQueryAsync();
   await tx.CommitAsync();
+  var tenants=new List<string>();await using(var list=await database.Open())await using(var q=new NpgsqlCommand("SELECT tenant_id FROM auth_tenants",list))await using(var r=await q.ExecuteReaderAsync())while(await r.ReadAsync())tenants.Add(r.GetString(0));
+  foreach(var tenant in tenants)await homes.ProvisionTenant(tenant);
  }
  public async Task<LoginResult?> Login(LoginInput input) {
   if(string.IsNullOrWhiteSpace(input.Username)||input.Username.Length>64||string.IsNullOrEmpty(input.Password)||input.Password.Length>256) return null;
   await using var c=await database.Open();
-  await using var q=new NpgsqlCommand("SELECT u.user_id,u.username,u.password_hash,m.tenant_id,m.role FROM auth_users u JOIN auth_memberships m USING(user_id) WHERE lower(u.username)=lower(@username) AND NOT u.disabled AND (@tenant IS NULL OR m.tenant_id=@tenant) ORDER BY m.tenant_id LIMIT 1",c);
+  await using var q=new NpgsqlCommand("SELECT u.user_id,u.username,u.password_hash,m.tenant_id,m.role FROM auth_users u JOIN auth_memberships m USING(user_id) WHERE lower(u.username)=lower(@username) AND NOT u.disabled AND (@tenant IS NULL OR m.tenant_id=@tenant) ORDER BY (m.tenant_id='local-demo') DESC,m.tenant_id LIMIT 1",c);
   q.Parameters.AddWithValue("username",input.Username.Trim());q.Parameters.AddWithValue("tenant",NpgsqlTypes.NpgsqlDbType.Text,(object?)input.TenantId??DBNull.Value);
   await using var r=await q.ExecuteReaderAsync(); if(!await r.ReadAsync()) return null;
   var id=r.GetString(0);var username=r.GetString(1);var stored=r.GetString(2);var tenant=r.GetString(3);var role=r.GetString(4);r.Close();
@@ -65,6 +68,13 @@ sealed class IdentityStore(Database database) {
   await using var member=new NpgsqlCommand("INSERT INTO auth_memberships(user_id,tenant_id,role) SELECT user_id,@tenant,@role FROM auth_users WHERE username=@username AND EXISTS(SELECT 1 FROM auth_tenants WHERE tenant_id=@tenant)",c,tx);member.Parameters.AddWithValue("tenant",tenantId);member.Parameters.AddWithValue("username",username);member.Parameters.AddWithValue("role",role);if(await member.ExecuteNonQueryAsync()!=1){await tx.RollbackAsync();await using var cleanup=await database.Open();await using var delete=new NpgsqlCommand("DELETE FROM auth_users WHERE username=@username",cleanup);delete.Parameters.AddWithValue("username",username);await delete.ExecuteNonQueryAsync();return false;}
   await tx.CommitAsync();return true;
  }
+ public async Task<(string TenantId,string Name)?> CreateTenant(string userId,string name) {
+  name=name.Trim();if(name.Length is <2 or >80||name.Any(char.IsControl))return null;var id=Guid.NewGuid().ToString("N");
+  await using var c=await database.Open();await using var tx=await c.BeginTransactionAsync();
+  await using(var tenant=new NpgsqlCommand("INSERT INTO auth_tenants(tenant_id,name) VALUES(@id,@name)",c,tx)){tenant.Parameters.AddWithValue("id",id);tenant.Parameters.AddWithValue("name",name);await tenant.ExecuteNonQueryAsync();}
+  await using(var membership=new NpgsqlCommand("INSERT INTO auth_memberships(user_id,tenant_id,role) VALUES(@user,@tenant,'owner')",c,tx)){membership.Parameters.AddWithValue("user",userId);membership.Parameters.AddWithValue("tenant",id);await membership.ExecuteNonQueryAsync();}
+  await tx.CommitAsync();await homes.ProvisionTenant(id);return(id,name);
+ }
  public async Task<bool> ChangePassword(string userId,string currentPassword,string newPassword) {
   if(newPassword.Length is <12 or >256)return false;await using var c=await database.Open();
   await using var q=new NpgsqlCommand("SELECT password_hash FROM auth_users WHERE user_id=@id AND NOT disabled",c);q.Parameters.AddWithValue("id",userId);var stored=(string?)await q.ExecuteScalarAsync();if(stored is null||!Verify(currentPassword,stored))return false;
@@ -90,6 +100,10 @@ static class IdentityEndpoints {
    if(ctx.User.FindFirst(ClaimTypes.Role)?.Value!="owner")return Results.StatusCode(403);
    var tenant=ctx.User.FindFirst("tenant_id")?.Value;if(tenant is null)return Results.StatusCode(403);
    return await identities.CreateMember(input.Username,input.Password,tenant,input.Role)?Results.Created("/api/auth/users",new {username=input.Username.Trim(),role=input.Role,tenantId=tenant}):Results.Conflict(new {message="Username đã tồn tại, role không hợp lệ hoặc mật khẩu không đạt yêu cầu tối thiểu 12 ký tự."});
+  });
+  app.MapPost("/api/auth/tenants",async (CreateTenantInput input,HttpContext ctx,IdentityStore identities)=>{
+   if(!IsOwner(ctx.User))return Results.StatusCode(403);var user=ctx.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;if(user is null)return Results.StatusCode(403);
+   return await identities.CreateTenant(user,input.Name) is { } tenant?Results.Created("/api/auth/tenants",new {tenantId=tenant.TenantId,name=tenant.Name,role="owner"}):Results.BadRequest(new {message="Tên household phải có từ 2 đến 80 ký tự."});
   });
   app.MapPut("/api/auth/password",async (ChangePasswordInput input,HttpContext ctx,IdentityStore identities)=>await identities.ChangePassword(ctx.User.FindFirst(ClaimTypes.NameIdentifier)!.Value,input.CurrentPassword,input.NewPassword)?Results.NoContent():Results.BadRequest(new {message="Mật khẩu hiện tại không đúng hoặc mật khẩu mới phải có ít nhất 12 ký tự."}));
   app.MapPut("/api/auth/users/{username}/role",async (string username,RoleInput input,HttpContext ctx,IdentityStore identities)=>{
