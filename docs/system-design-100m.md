@@ -21,3 +21,11 @@ Mục tiêu đề xuất: ingestion availability 99,99% trên 30 ngày; ingestio
 ## Kiểm chứng
 
 Chạy benchmark end-to-end steady state, burst và soak với phân phối tải, payload, retry và cấu hình được ghi lại; đo p50/p95/p99, lỗi, backlog, consumer lag, resource saturation và recovery. Diễn tập mất broker/zone/region, restart, replay, database failover và restore. Không tuyên bố 1 tỷ request/ngày hoặc 99,99% trước khi có số liệu phù hợp.
+
+## Tenant isolation and scale implementation status
+
+Current local implementation is a single-tenant demo. The Basic auth gate is one shared demo account; it does not provide per-user identities, household memberships, tenant authorization, or production session management. Do not use it as multi-tenant security. The database tables currently have global keys and are not yet tenant-scoped. Multi-tenant launch is blocked on a migration to `(tenant_id, home_id, camera_id)` keys and authorization checks in every query/command.
+
+The API now has a configurable per-process IP fixed-window limiter (`API_REQUESTS_PER_MINUTE`, default 600/minute). This is a local abuse guard, not global quota enforcement; at scale it must move to an edge/API gateway and partition quotas by authenticated tenant/device. Current Compose still has one broker node and one partition-default topic, one PostgreSQL instance and one worker. Adding replicas to this Compose stack does not establish HA or large-scale capacity. For production-scale design, use explicitly provisioned partition counts, replicated multi-zone broker/database, tenant-aware keys and tested regional failover. Current implementation has not demonstrated 100 million accounts, billion-request throughput or 99.99% availability.
+
+Do not claim those targets based on the local load script. Required evidence includes distributed load generation, sustained and burst traffic, realistic reads/writes/camera event mix, failure injection, queue age/lag, p95/p99, and recovery measurements across replicated infrastructure.

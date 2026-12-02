@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Exercise a phone-style motion event through gateway, worker, alert and timeline."""
-import json, time, urllib.error, urllib.parse, urllib.request, uuid
+import base64, json, time, urllib.error, urllib.parse, urllib.request, uuid
 from datetime import datetime, timezone
 BASE='http://localhost:8080'
 def req(method,path,body=None):
-    request=urllib.request.Request(BASE+path,None if body is None else json.dumps(body).encode(),{'Content-Type':'application/json'},method=method)
+    request=urllib.request.Request(BASE+path,None if body is None else json.dumps(body).encode(),{'Content-Type':'application/json','Authorization':'Basic '+base64.b64encode(b'demo:local-demo-change-me').decode()},method=method)
     try:
         with urllib.request.urlopen(request,timeout=10) as response:return response.status,json.load(response)
     except urllib.error.HTTPError as error:return error.code,json.load(error)

@@ -1,9 +1,16 @@
 using System.Text.Json;
 using Confluent.Kafka;
 using Npgsql;
+using System.Threading.RateLimiting;
 
 if (args.Contains("--gateway")) { await GatewayApp.Run(args); return; }
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddRateLimiter(options => {
+ options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+ options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context => RateLimitPartition.GetFixedWindowLimiter(
+  partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+  factory: _ => new FixedWindowRateLimiterOptions { PermitLimit = int.TryParse(Environment.GetEnvironmentVariable("API_REQUESTS_PER_MINUTE"), out var limit) ? Math.Clamp(limit, 30, 10000) : 600, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
+});
 var config = new Settings(
     Environment.GetEnvironmentVariable("DATABASE_URL") ?? "Host=localhost;Port=5432;Database=homesentinel;Username=homesentinel;Password=homesentinel",
     Environment.GetEnvironmentVariable("KAFKA_BOOTSTRAP") ?? "localhost:9092");
@@ -15,6 +22,7 @@ builder.Services.AddHttpClient("gateway", client => { client.BaseAddress = new U
 if (args.Contains("--worker")) builder.Services.AddHostedService<HomeWorker>();
 var app = builder.Build();
 Observability.Configure(app);
+app.UseRateLimiter();
 var demoUser=Environment.GetEnvironmentVariable("HOMESENTINEL_USER");
 var demoPassword=Environment.GetEnvironmentVariable("HOMESENTINEL_PASSWORD");
 if (!string.IsNullOrWhiteSpace(demoUser) && !string.IsNullOrWhiteSpace(demoPassword)) {

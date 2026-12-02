@@ -44,6 +44,7 @@ services:
       GATEWAY_URL: http://gateway:8080
       HOMESENTINEL_USER: ${HOMESENTINEL_USER:-demo}
       HOMESENTINEL_PASSWORD: ${HOMESENTINEL_PASSWORD:-local-demo-change-me}
+      API_REQUESTS_PER_MINUTE: ${API_REQUESTS_PER_MINUTE:-600}
       ASPNETCORE_URLS: http://+:8080
     ports: ["127.0.0.1:8080:8080"]
     depends_on:
