@@ -1,7 +1,6 @@
 https://{$PHONE_HOST} {
     tls internal
-    basic_auth {
-        viewer {$PHONE_AUTH_HASH}
-    }
+    @internal path /metrics /livez
+    respond @internal 404
     reverse_proxy api:8080
 }

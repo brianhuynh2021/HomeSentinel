@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Docker integration: persisted outbox, duplicate conflict and real broker outage."""
-import base64, json, subprocess, time, urllib.request, urllib.error, uuid
+import json, subprocess, time, urllib.request, urllib.error, uuid
 from datetime import datetime, timezone
+from auth_client import owner_authorization
 GATEWAY='http://localhost:8081'; API='http://localhost:8080'
 def request(base,method,path,body=None):
- req=urllib.request.Request(base+path,None if body is None else json.dumps(body).encode(),{'Content-Type':'application/json','Authorization':'Basic '+base64.b64encode(b'demo:local-demo-change-me').decode()},method=method)
+ req=urllib.request.Request(base+path,None if body is None else json.dumps(body).encode(),{'Content-Type':'application/json','Authorization':owner_authorization()},method=method)
  try:
   with urllib.request.urlopen(req,timeout=15) as r:return r.status,json.loads(r.read())
  except urllib.error.HTTPError as e:return e.code,json.loads(e.read())

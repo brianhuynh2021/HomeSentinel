@@ -1,5 +1,5 @@
-const CACHE = 'homesentinel-shell-v16';
-const SHELL = ['/', '/style.css?v=16', '/app.js?v=16', '/icons/icon-192.png', '/icons/icon-512.png', '/manifest.webmanifest'];
+const CACHE = 'homesentinel-shell-v17';
+const SHELL = ['/', '/style.css?v=17', '/app.js?v=17', '/icons/icon-192.png', '/icons/icon-512.png', '/manifest.webmanifest'];
 self.addEventListener('install', event => event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', event => event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('homesentinel-') && key !== CACHE).map(key => caches.delete(key)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', event => {

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Security.Claims;
 using Confluent.Kafka;
 using Npgsql;
 using System.Threading.RateLimiting;
@@ -10,37 +11,58 @@ builder.Services.AddRateLimiter(options => {
  options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context => RateLimitPartition.GetFixedWindowLimiter(
   partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
   factory: _ => new FixedWindowRateLimiterOptions { PermitLimit = int.TryParse(Environment.GetEnvironmentVariable("API_REQUESTS_PER_MINUTE"), out var limit) ? Math.Clamp(limit, 30, 10000) : 600, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
+ options.AddPolicy("auth-login", context => RateLimitPartition.GetFixedWindowLimiter(
+  partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+  factory: _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
 });
+var rawDatabase=Environment.GetEnvironmentVariable("DATABASE_URL") ?? "Host=localhost;Port=5432;Database=homesentinel;Username=homesentinel;Password=homesentinel";
+var poolSize=int.TryParse(Environment.GetEnvironmentVariable("DB_POOL_MAX"),out var configuredPool)?Math.Clamp(configuredPool,1,100):10;
+var databaseBuilder=new NpgsqlConnectionStringBuilder(rawDatabase){MaxPoolSize=poolSize,Timeout=5,CommandTimeout=15};
 var config = new Settings(
-    Environment.GetEnvironmentVariable("DATABASE_URL") ?? "Host=localhost;Port=5432;Database=homesentinel;Username=homesentinel;Password=homesentinel",
+    databaseBuilder.ConnectionString,
     Environment.GetEnvironmentVariable("KAFKA_BOOTSTRAP") ?? "localhost:9092");
 builder.Services.AddSingleton(config);
 builder.Services.AddSingleton<Database>();
+builder.Services.AddSingleton<IdentityStore>();
 builder.Services.AddSingleton<Producer>();
 builder.Services.AddSingleton<HomeSecurity>();
 builder.Services.AddHttpClient("gateway", client => { client.BaseAddress = new Uri(Environment.GetEnvironmentVariable("GATEWAY_URL") ?? "http://localhost:8081"); client.Timeout = TimeSpan.FromSeconds(8); });
 if (args.Contains("--worker")) builder.Services.AddHostedService<HomeWorker>();
 var app = builder.Build();
 Observability.Configure(app);
+app.Use(async (context,next) => {
+ context.Response.Headers["X-Content-Type-Options"]="nosniff";
+ context.Response.Headers["X-Frame-Options"]="DENY";
+ context.Response.Headers["Referrer-Policy"]="no-referrer";
+ context.Response.Headers["Permissions-Policy"]="camera=(self), microphone=(), geolocation=()";
+ if(context.Request.Path.StartsWithSegments("/api/auth")){context.Response.Headers["Cache-Control"]="no-store";context.Response.Headers["Pragma"]="no-cache";}
+ await next();
+});
 app.UseRateLimiter();
-var demoUser=Environment.GetEnvironmentVariable("HOMESENTINEL_USER");
-var demoPassword=Environment.GetEnvironmentVariable("HOMESENTINEL_PASSWORD");
-if (!string.IsNullOrWhiteSpace(demoUser) && !string.IsNullOrWhiteSpace(demoPassword)) {
- app.Use(async (context,next) => {
-  if (!context.Request.Path.StartsWithSegments("/api") || context.Request.Path=="/api/health" || context.Request.Path=="/api/auth/session") { await next(); return; }
-  var header=context.Request.Headers.Authorization.ToString();
-  var valid=false;
-  if(header.StartsWith("Basic ",StringComparison.Ordinal)) try { var pair=System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(header[6..])).Split(':',2); valid=pair.Length==2 && System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(System.Text.Encoding.UTF8.GetBytes(pair[0]),System.Text.Encoding.UTF8.GetBytes(demoUser)) && System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(System.Text.Encoding.UTF8.GetBytes(pair[1]),System.Text.Encoding.UTF8.GetBytes(demoPassword)); } catch { }
-  if(!valid){context.Response.StatusCode=401;context.Response.Headers.WWWAuthenticate="Basic realm=HomeSentinel";return;}
-  await next();
- });
-}
+var demoUser=Environment.GetEnvironmentVariable("HOMESENTINEL_USER")??"demo";
+var demoPassword=Environment.GetEnvironmentVariable("HOMESENTINEL_PASSWORD")??"local-demo-change-me";
+var allowBasic=!bool.TryParse(Environment.GetEnvironmentVariable("ALLOW_DEMO_BASIC_AUTH"),out var basicEnabled)||basicEnabled;
+var identities=app.Services.GetRequiredService<IdentityStore>();
+app.Use(async (context,next) => {
+ if (!context.Request.Path.StartsWithSegments("/api") || context.Request.Path=="/api/health" || context.Request.Path=="/api/auth/login") { await next(); return; }
+ var header=context.Request.Headers.Authorization.ToString();ClaimsPrincipal? principal=null;
+ if(allowBasic && header.StartsWith("Basic ",StringComparison.Ordinal)) try {
+  var pair=System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(header[6..])).Split(':',2);
+  var userOk=pair.Length==2 && System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(System.Text.Encoding.UTF8.GetBytes(pair[0]),System.Text.Encoding.UTF8.GetBytes(demoUser));
+  var passOk=pair.Length==2 && System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(System.Text.Encoding.UTF8.GetBytes(pair[1]),System.Text.Encoding.UTF8.GetBytes(demoPassword));
+  if(userOk&&passOk) principal=new ClaimsPrincipal(new ClaimsIdentity(new[]{new Claim(ClaimTypes.NameIdentifier,"local-demo-owner"),new Claim(ClaimTypes.Name,demoUser),new Claim("tenant_id","local-demo"),new Claim(ClaimTypes.Role,"owner")},"Basic"));
+ } catch { }
+ else if(header.StartsWith("Bearer ",StringComparison.Ordinal)) principal=identities.ValidateToken(header[7..]);
+ if(principal is null){context.Response.StatusCode=401;context.Response.Headers.WWWAuthenticate="Bearer";return;}
+ context.User=principal;await next();
+});
 
 await app.Services.GetRequiredService<Database>().Initialize();
 await app.Services.GetRequiredService<HomeSecurity>().Initialize();
+await identities.Initialize();
 if (!args.Contains("--worker")) {
  app.UseDefaultFiles(); app.UseStaticFiles();
- app.MapGet("/api/auth/session", () => Results.Ok(new { authenticated=true }));
+ app.MapIdentity();
  app.MapHomeSecurity(); app.MapGatewayProxy();
  app.MapGet("/api/health", async (Database db) => { try { await using var c = await db.Open(); return Results.Ok(new { status = "ok", database = "connected" }); } catch { return Results.StatusCode(503); } });
  app.MapGet("/api/events/{id}", async (string id, Database db) => await db.EventStatus(id) is { } status ? Results.Ok(status) : Results.NotFound(new { message = "Event đang chờ xử lý hoặc không tồn tại." }));

@@ -18,16 +18,19 @@ static class HomeEndpoints {
     return Results.BadRequest(new {message="Bộ lọc hoặc con trỏ không hợp lệ."});
    return Results.Ok(await db.Incidents(camera,type,beforeAt,beforeId));
   });
-  app.MapPut("/api/home/rule", async (HomeRule rule, HomeSecurity db) => {
+  app.MapPut("/api/home/rule", async (HomeRule rule, HttpContext ctx, HomeSecurity db) => {
+   if(!IdentityEndpoints.IsOwner(ctx.User)) return Results.StatusCode(403);
    if(rule.StartHour is < 0 or > 23 || rule.EndHour is < 0 or > 23 || rule.MinimumSeconds is < 1 or > 3600) return Results.BadRequest(new { message="Giờ từ 0 đến 23; thời gian tối thiểu từ 1 đến 3600 giây." });
    await db.UpdateRule(rule); return Results.Ok(rule);
   });
-  app.MapPost("/api/home/events", async (HomeEvent e, HomeSecurity db, Producer producer) => {
+  app.MapPost("/api/home/events", async (HomeEvent e, HttpContext ctx, HomeSecurity db, Producer producer) => {
+   if(!IdentityEndpoints.CanWrite(ctx.User)) return Results.StatusCode(403);
    if(!HomeSecurity.Valid(e) || e.OccurredAt < DateTimeOffset.UtcNow.AddDays(-1) || e.OccurredAt > DateTimeOffset.UtcNow.AddDays(1) || !await db.HasCamera(e.CameraId)) return Results.BadRequest(new { message="Event không hợp lệ hoặc camera không tồn tại." });
    try { await producer.SendHome(e);return Results.Accepted($"/api/events/{Uri.EscapeDataString(e.EventId)}",new {eventId=e.EventId,status="queued"}); }
    catch(ProduceException<string,string>) { return Results.Problem("Không thể gửi event đến Kafka.",statusCode:503); }
   });
-  app.MapPost("/api/home/alerts/{id}/review", async (string id, ReviewInput input, HomeSecurity db) => {
+  app.MapPost("/api/home/alerts/{id}/review", async (string id, ReviewInput input, HttpContext ctx, HomeSecurity db) => {
+   if(!IdentityEndpoints.CanWrite(ctx.User)) return Results.StatusCode(403);
    if(input.Status is not ("reviewed" or "false_alarm")) return Results.BadRequest(new {message="Trạng thái không hợp lệ."});
    return await db.Review(id,input.Status) ? Results.Ok(new {status=input.Status}) : Results.NotFound();
   });

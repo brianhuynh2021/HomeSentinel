@@ -1,6 +1,11 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-async function api(path, options) { options=options||{}; options.headers={...(options.headers||{})}; const credential=sessionStorage.getItem('homesentinel-auth'); if(credential) options.headers.Authorization='Basic '+credential; const response = await fetch(path, options); if(response.status===401){const username=prompt('Tên đăng nhập HomeSentinel');if(username===null)throw new Error('Cần đăng nhập để tiếp tục.');const password=prompt('Mật khẩu demo');if(password===null)throw new Error('Cần đăng nhập để tiếp tục.');sessionStorage.setItem('homesentinel-auth',btoa(username+':'+password));return api(path,options);} const data = await response.json(); if (!response.ok) throw new Error(data.message || data.error || 'Không thể xử lý yêu cầu.'); return data; }
+function authHeaders(headers={}) { const token=sessionStorage.getItem('homesentinel-auth'); return {...headers,...(token?{Authorization:'Bearer '+token}:{})}; }
+function rememberIdentity(user){try{sessionStorage.setItem('homesentinel-user',JSON.stringify(user));}catch{}const name=$('#account-name'),role=$('#account-role');if(name)name.textContent=user.username||'HomeSentinel';if(role)role.textContent=({owner:'Chủ nhà',member:'Thành viên',viewer:'Chỉ xem'})[user.role]||'Tài khoản';}
+try{const saved=JSON.parse(sessionStorage.getItem('homesentinel-user')||'null');if(saved)rememberIdentity(saved);}catch{}
+let loginPromise=null;
+async function loginUser(){if(!loginPromise)loginPromise=(async()=>{const username=prompt('Tên đăng nhập HomeSentinel');if(username===null)throw new Error('Cần đăng nhập để tiếp tục.');const password=prompt('Mật khẩu');if(password===null)throw new Error('Cần đăng nhập để tiếp tục.');const login=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password})});if(!login.ok)throw new Error('Tên đăng nhập hoặc mật khẩu không đúng.');const session=await login.json();sessionStorage.setItem('homesentinel-auth',session.accessToken);rememberIdentity(session.user);return session;})();try{return await loginPromise;}finally{loginPromise=null;}}
+async function api(path, options={}) { const send=()=>fetch(path,{...options,headers:authHeaders(options.headers||{})}); let response=await send(); if(response.status===401){await loginUser();response=await send();} const data = await response.json(); if (!response.ok) throw new Error(data.message || data.error || 'Không thể xử lý yêu cầu.'); return data; }
 const post = (path, body) => api(path, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body || {})});
 const homeTypes={person_near_vehicle:'Người gần xe',unknown_vehicle:'Xe chưa nhận diện',vehicle_departed:'Xe rời khu vực',motion_detected:'Chuyển động',heartbeat:'Heartbeat'};
 let homeSnapshot; let knownHomeAlertIds=null; let notificationsEnabled=false;
@@ -71,8 +76,8 @@ async function refreshJourney() {
   $('#journey-id').textContent = 'Mã sự kiện · ' + id;
   try {
     const [gatewayResponse, processedResponse] = await Promise.all([
-      fetch('/api/gateway/events/' + encodeURIComponent(id)),
-      fetch('/api/events/' + encodeURIComponent(id))
+      fetch('/api/gateway/events/' + encodeURIComponent(id),{headers:authHeaders()}),
+      fetch('/api/events/' + encodeURIComponent(id),{headers:authHeaders()})
     ]);
     if (id !== journeyId) return;
     if (!gatewayResponse.ok) throw new Error('Không thể xác nhận trạng thái trên gateway.');

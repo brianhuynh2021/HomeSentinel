@@ -25,7 +25,7 @@ function request(url, mode='cors', method='GET') {
 }
 (async () => {
   await lifecycle('install');
-  assert(entries.has('/') && entries.has('/app.js?v=16') && entries.has('/style.css?v=16'));
+  assert(entries.has('/') && entries.has('/app.js?v=17') && entries.has('/style.css?v=17'));
   assert(skipped, 'new worker should activate after shell caching');
   await lifecycle('activate');
   assert.deepEqual(cacheNames, ['unrelated-cache']);
@@ -33,7 +33,7 @@ function request(url, mode='cors', method='GET') {
   assert.equal(await request('http://localhost:8080/', 'navigate'), 'network:http://localhost:8080/');
   online = false;
   assert.equal(await request('http://localhost:8080/', 'navigate'), 'cached:/');
-  assert.equal(await request('http://localhost:8080/app.js?v=16'), 'cached:/app.js?v=16');
+  assert.equal(await request('http://localhost:8080/app.js?v=17'), 'cached:/app.js?v=17');
   assert.equal(request('http://localhost:8080/api/home'), undefined, 'private API should not be cached');
   assert.equal(request('http://localhost:8080/api/events', 'cors', 'POST'), undefined, 'writes should pass through');
   assert.equal(request('https://other.example/app.js'), undefined, 'other origins should pass through');

@@ -65,8 +65,8 @@ static class GatewayProxy {
  public static void MapGatewayProxy(this WebApplication app){
   app.MapGet("/api/gateway/status",(IHttpClientFactory clients)=>Forward(clients,HttpMethod.Get,"status",null));
   app.MapGet("/api/gateway/events/{id}",(string id,IHttpClientFactory clients)=>Forward(clients,HttpMethod.Get,"events/"+Uri.EscapeDataString(id),null));
-  app.MapPost("/api/gateway/events",(HomeEvent input,IHttpClientFactory clients)=>Forward(clients,HttpMethod.Post,"events",input));
-  app.MapPut("/api/gateway/connection",(GatewayControl input,IHttpClientFactory clients)=>Forward(clients,HttpMethod.Put,"connection",input));
+  app.MapPost("/api/gateway/events",(HomeEvent input,HttpContext ctx,IHttpClientFactory clients)=>IdentityEndpoints.CanWrite(ctx.User)?Forward(clients,HttpMethod.Post,"events",input):Task.FromResult<IResult>(Results.StatusCode(403)));
+  app.MapPut("/api/gateway/connection",(GatewayControl input,HttpContext ctx,IHttpClientFactory clients)=>IdentityEndpoints.IsOwner(ctx.User)?Forward(clients,HttpMethod.Put,"connection",input):Task.FromResult<IResult>(Results.StatusCode(403)));
  }
  static async Task<IResult> Forward(IHttpClientFactory clients,HttpMethod method,string path,object? body){try{using var request=new HttpRequestMessage(method,path);if(body is not null)request.Content=JsonContent.Create(body);using var response=await clients.CreateClient("gateway").SendAsync(request);return Results.Content(await response.Content.ReadAsStringAsync(),"application/json",statusCode:(int)response.StatusCode);}catch(HttpRequestException){return Results.Json(new {message="Không kết nối được gateway cục bộ."},statusCode:503);}catch(TaskCanceledException){return Results.Json(new {message="Gateway không phản hồi."},statusCode:503);}}
 }

@@ -4,9 +4,8 @@ services:
     image: caddy:2.8.4-alpine
     environment:
       PHONE_HOST: ${PHONE_HOST:?Set PHONE_HOST to the computer LAN IP}
-      PHONE_AUTH_HASH: ${PHONE_AUTH_HASH:?Set PHONE_AUTH_HASH to a Caddy password hash}
     ports:
-      - "${PHONE_BIND:-0.0.0.0}:${PHONE_PORT:-8443}:443"
+      - "${PHONE_BIND:-127.0.0.1}:${PHONE_PORT:-8443}:443"
     volumes:
       - ./deploy/phone/Caddyfile:/etc/caddy/Caddyfile:ro
       - phone-caddy-data:/data

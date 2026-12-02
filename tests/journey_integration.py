@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Verify individual event status through the gateway proxy and worker."""
-import base64, json, time, urllib.error, urllib.request, uuid
+import json, time, urllib.error, urllib.request, uuid
 from datetime import datetime, timezone
+from auth_client import owner_authorization
 
 BASE = 'http://localhost:8080'
 def request(method, path, body=None):
     data = None if body is None else json.dumps(body).encode()
-    req = urllib.request.Request(BASE + path, data, {'Content-Type': 'application/json', 'Authorization': 'Basic '+base64.b64encode(b'demo:local-demo-change-me').decode()}, method=method)
+    req = urllib.request.Request(BASE + path, data, {'Content-Type': 'application/json', 'Authorization': owner_authorization()}, method=method)
     try:
         with urllib.request.urlopen(req, timeout=10) as response:
             return response.status, json.load(response)

@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
 """Small local end-to-end test; creates synthetic heartbeat events."""
-import base64, concurrent.futures, json, math, os, time, urllib.error, urllib.request, uuid
+import concurrent.futures, json, math, os, pathlib, sys, time, urllib.error, urllib.request, uuid
 from datetime import datetime, timezone
+sys.path.insert(0,str(pathlib.Path(__file__).resolve().parent.parent/'tests'))
+from auth_client import setting
 
 base=os.environ.get('HOMESENTINEL_URL','http://localhost:8080').rstrip('/')
 count=int(os.environ.get('EVENTS','100'))
 workers=int(os.environ.get('CONCURRENCY','10'))
 timeout=float(os.environ.get('EVENT_TIMEOUT_SECONDS','45'))
-user=os.environ.get('HOMESENTINEL_USER','demo')
-password=os.environ.get('HOMESENTINEL_PASSWORD','local-demo-change-me')
-authorization='Basic '+base64.b64encode(f'{user}:{password}'.encode()).decode()
+user=setting('HOMESENTINEL_USER','demo')
+password=setting('HOMESENTINEL_PASSWORD','local-demo-change-me')
+login_request=urllib.request.Request(base+'/api/auth/login',json.dumps({'username':user,'password':password}).encode(),{'Content-Type':'application/json'},method='POST')
+with urllib.request.urlopen(login_request,timeout=10) as login_response:
+    authorization='Bearer '+json.load(login_response)['accessToken']
 if count < 1 or workers < 1 or timeout <= 0:
     raise SystemExit('EVENTS, CONCURRENCY and EVENT_TIMEOUT_SECONDS must be positive')
 

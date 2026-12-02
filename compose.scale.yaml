@@ -1,6 +1,8 @@
 services:
   api:
     ports: !reset []
+    environment:
+      API_REQUESTS_PER_MINUTE: 10000
   worker:
     ports: !reset []
   edge:

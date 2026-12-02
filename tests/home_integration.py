@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Verify event ingestion, schedule, threshold, deduplication and alert review."""
-import base64, json, time, urllib.request, urllib.error, uuid
+import json, time, urllib.request, urllib.error, uuid
 from datetime import datetime, timezone, timedelta
+from auth_client import owner_authorization
 BASE='http://localhost:8080'
 def request(method,path,body=None):
-    req=urllib.request.Request(BASE+path,None if body is None else json.dumps(body).encode(),{'Content-Type':'application/json','Authorization':'Basic '+base64.b64encode(b'demo:local-demo-change-me').decode()},method=method)
+    req=urllib.request.Request(BASE+path,None if body is None else json.dumps(body).encode(),{'Content-Type':'application/json','Authorization':owner_authorization()},method=method)
     try:
         with urllib.request.urlopen(req,timeout=15) as r: return r.status,json.loads(r.read())
     except urllib.error.HTTPError as e: return e.code,json.loads(e.read())
