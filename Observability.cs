@@ -1,12 +1,15 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using System.Collections.Concurrent;
+using Microsoft.AspNetCore.Routing;
 
 // Process-local metrics. Do not use camera, event or tenant IDs as labels.
 static class Observability {
  static long requests, requestErrors, requestDurationTicks, processed, duplicates, workerErrors, invalid, published, publishErrors, rateLimited, quotaUnavailable, authVersionUnavailable;
  static readonly double[] durationBounds=[.005,.01,.025,.05,.1,.25,.5,1,2.5,5,10];
  static readonly long[] durationBuckets=new long[durationBounds.Length+1];
+ static readonly ConcurrentDictionary<(string Method,string Route,int Status),long> routeRequests=new();
  public static void Request(long ticks, bool error) {
   Interlocked.Increment(ref requests); Interlocked.Add(ref requestDurationTicks,ticks); if(error) Interlocked.Increment(ref requestErrors);
   var seconds=ticks/(double)Stopwatch.Frequency; var i=Array.FindIndex(durationBounds,b=>seconds<=b); Interlocked.Increment(ref durationBuckets[i<0?durationBounds.Length:i]);
@@ -24,6 +27,9 @@ static class Observability {
   var b=new StringBuilder();
   void Counter(string name, string help, long value) { b.Append("# HELP ").Append(name).Append(' ').Append(help).Append('\n').Append("# TYPE ").Append(name).Append(" counter\n").Append(name).Append(' ').Append(value.ToString(CultureInfo.InvariantCulture)).Append('\n'); }
   Counter("homesentinel_http_requests_total", "Completed HTTP requests except metrics scrapes.", Interlocked.Read(ref requests));
+  b.Append("# HELP homesentinel_http_route_requests_total Completed HTTP requests grouped by bounded route template, method and status code.\n# TYPE homesentinel_http_route_requests_total counter\n");
+  foreach(var item in routeRequests.OrderBy(x=>x.Key.Route,StringComparer.Ordinal).ThenBy(x=>x.Key.Method,StringComparer.Ordinal).ThenBy(x=>x.Key.Status))
+   b.Append("homesentinel_http_route_requests_total{method=\"").Append(Escape(item.Key.Method)).Append("\",route=\"").Append(Escape(item.Key.Route)).Append("\",status=\"").Append(item.Key.Status).Append("\"} ").Append(item.Value).Append('\n');
   Counter("homesentinel_http_server_errors_total", "HTTP requests returning status 500 or above.", Interlocked.Read(ref requestErrors));
   b.Append("# HELP homesentinel_http_duration_seconds_total Cumulative HTTP request duration in seconds.\n# TYPE homesentinel_http_duration_seconds_total counter\nhomesentinel_http_duration_seconds_total ").Append((Interlocked.Read(ref requestDurationTicks)/(double)Stopwatch.Frequency).ToString("R",CultureInfo.InvariantCulture)).Append('\n');
   b.Append("# HELP homesentinel_http_request_duration_seconds HTTP request duration histogram.").Append('\n').Append("# TYPE homesentinel_http_request_duration_seconds histogram").Append('\n');
@@ -39,8 +45,10 @@ static class Observability {
   Counter("homesentinel_auth_version_store_failures_total", "Requests rejected because the durable authorization version could not be read.", Interlocked.Read(ref authVersionUnavailable));
   return b.ToString();
  }
+ static string Escape(string value)=>value.Replace("\\","\\\\").Replace("\"","\\\"").Replace("\n","\\n");
+ static string BoundedMethod(string method)=>method is "GET" or "POST" or "PUT" or "PATCH" or "DELETE" or "HEAD" or "OPTIONS"?method:"OTHER";
  public static void Configure(WebApplication app) {
-  app.Use(async (context,next) => { if(context.Request.Path == "/metrics") { await next(); return; } var start=Stopwatch.GetTimestamp(); var failed=false; try { await next(); } catch { failed=true; throw; } finally { Request(Stopwatch.GetTimestamp()-start,failed || context.Response.StatusCode>=500); } });
+  app.Use(async (context,next) => { if(context.Request.Path == "/metrics") { await next(); return; } var start=Stopwatch.GetTimestamp(); var failed=false; try { await next(); } catch { failed=true; throw; } finally { Request(Stopwatch.GetTimestamp()-start,failed || context.Response.StatusCode>=500); var endpoint=context.GetEndpoint() as RouteEndpoint;var route=endpoint?.RoutePattern.RawText??"unmatched";var status=failed?500:context.Response.StatusCode;var key=(BoundedMethod(context.Request.Method),route,status);routeRequests.AddOrUpdate(key,1,static (_,count)=>count+1); } });
   app.MapGet("/metrics", () => Results.Text(Render(),"text/plain; version=0.0.4; charset=utf-8"));
   app.MapGet("/livez", () => Results.Ok(new {status="ok"}));
  }
