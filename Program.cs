@@ -15,10 +15,24 @@ builder.Services.AddHttpClient("gateway", client => { client.BaseAddress = new U
 if (args.Contains("--worker")) builder.Services.AddHostedService<HomeWorker>();
 var app = builder.Build();
 Observability.Configure(app);
+var demoUser=Environment.GetEnvironmentVariable("HOMESENTINEL_USER");
+var demoPassword=Environment.GetEnvironmentVariable("HOMESENTINEL_PASSWORD");
+if (!string.IsNullOrWhiteSpace(demoUser) && !string.IsNullOrWhiteSpace(demoPassword)) {
+ app.Use(async (context,next) => {
+  if (!context.Request.Path.StartsWithSegments("/api") || context.Request.Path=="/api/health" || context.Request.Path=="/api/auth/session") { await next(); return; }
+  var header=context.Request.Headers.Authorization.ToString();
+  var valid=false;
+  if(header.StartsWith("Basic ",StringComparison.Ordinal)) try { var pair=System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(header[6..])).Split(':',2); valid=pair.Length==2 && System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(System.Text.Encoding.UTF8.GetBytes(pair[0]),System.Text.Encoding.UTF8.GetBytes(demoUser)) && System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(System.Text.Encoding.UTF8.GetBytes(pair[1]),System.Text.Encoding.UTF8.GetBytes(demoPassword)); } catch { }
+  if(!valid){context.Response.StatusCode=401;context.Response.Headers.WWWAuthenticate="Basic realm=HomeSentinel";return;}
+  await next();
+ });
+}
+
 await app.Services.GetRequiredService<Database>().Initialize();
 await app.Services.GetRequiredService<HomeSecurity>().Initialize();
 if (!args.Contains("--worker")) {
  app.UseDefaultFiles(); app.UseStaticFiles();
+ app.MapGet("/api/auth/session", () => Results.Ok(new { authenticated=true }));
  app.MapHomeSecurity(); app.MapGatewayProxy();
  app.MapGet("/api/health", async (Database db) => { try { await using var c = await db.Open(); return Results.Ok(new { status = "ok", database = "connected" }); } catch { return Results.StatusCode(503); } });
  app.MapGet("/api/events/{id}", async (string id, Database db) => await db.EventStatus(id) is { } status ? Results.Ok(status) : Results.NotFound(new { message = "Event đang chờ xử lý hoặc không tồn tại." }));

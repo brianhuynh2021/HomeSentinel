@@ -42,6 +42,8 @@ services:
       KAFKA_BOOTSTRAP: kafka:9092
       REDIS_URL: redis:6379
       GATEWAY_URL: http://gateway:8080
+      HOMESENTINEL_USER: ${HOMESENTINEL_USER:-demo}
+      HOMESENTINEL_PASSWORD: ${HOMESENTINEL_PASSWORD:-local-demo-change-me}
       ASPNETCORE_URLS: http://+:8080
     ports: ["127.0.0.1:8080:8080"]
     depends_on:

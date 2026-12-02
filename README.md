@@ -101,3 +101,7 @@ Each process exposes Prometheus text metrics at `/metrics` and a process livenes
 Run `python3 tests/metrics_integration.py` against the running Compose stack. Monitoring collection, alerts, tenant isolation, real authentication, HA and scalability testing remain future work.
 
 For a small local end-to-end load probe, run `EVENTS=10 CONCURRENCY=2 python3 scripts/load_test.py`. It sends synthetic heartbeats through the gateway and polls the processing status, reporting acknowledgement and observed completion percentiles. Polling and client concurrency affect the measurements, and the script creates persisted events. Results are exploratory and do not establish production capacity, p99 SLOs, or 99.99% availability.
+
+## Local demo sign-in
+
+Compose protects API routes with HTTP Basic authentication (`demo` / `local-demo-change-me` by default). Set `HOMESENTINEL_USER` and `HOMESENTINEL_PASSWORD` in your shell or `.env` before starting to override them. The browser prompts once and keeps the credential for the current tab session. This is a single-user local demo gate, not multi-tenant identity or production authentication. The gateway is only bound to localhost in Compose.

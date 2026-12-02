@@ -1,6 +1,6 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-async function api(path, options) { const response = await fetch(path, options); const data = await response.json(); if (!response.ok) throw new Error(data.message || data.error || 'Không thể xử lý yêu cầu.'); return data; }
+async function api(path, options) { options=options||{}; options.headers={...(options.headers||{})}; const credential=sessionStorage.getItem('homesentinel-auth'); if(credential) options.headers.Authorization='Basic '+credential; const response = await fetch(path, options); if(response.status===401){const username=prompt('Tên đăng nhập HomeSentinel');if(username===null)throw new Error('Cần đăng nhập để tiếp tục.');const password=prompt('Mật khẩu demo');if(password===null)throw new Error('Cần đăng nhập để tiếp tục.');sessionStorage.setItem('homesentinel-auth',btoa(username+':'+password));return api(path,options);} const data = await response.json(); if (!response.ok) throw new Error(data.message || data.error || 'Không thể xử lý yêu cầu.'); return data; }
 const post = (path, body) => api(path, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body || {})});
 const homeTypes={person_near_vehicle:'Người gần xe',unknown_vehicle:'Xe chưa nhận diện',vehicle_departed:'Xe rời khu vực',motion_detected:'Chuyển động',heartbeat:'Heartbeat'};
 let homeSnapshot; let knownHomeAlertIds=null; let notificationsEnabled=false;
