@@ -2,9 +2,9 @@ services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_DB: homesentinel
-      POSTGRES_USER: homesentinel
-      POSTGRES_PASSWORD: homesentinel
+      POSTGRES_DB: ${POSTGRES_DB:-homesentinel}
+      POSTGRES_USER: ${POSTGRES_USER:-homesentinel}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-homesentinel}
     volumes: ["postgres-data:/var/lib/postgresql/data"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U homesentinel -d homesentinel"]
@@ -47,7 +47,7 @@ services:
   api:
     build: .
     environment: &app-env
-      DATABASE_URL: Host=postgres;Port=5432;Database=homesentinel;Username=homesentinel;Password=homesentinel
+      DATABASE_URL: Host=postgres;Port=5432;Database=${POSTGRES_DB:-homesentinel};Username=${POSTGRES_USER:-homesentinel};Password=${POSTGRES_PASSWORD:-homesentinel}
       DB_POOL_MAX: ${DB_POOL_MAX:-10}
       KAFKA_BOOTSTRAP: kafka:9092
       REDIS_URL: ${REDIS_URL:-redis:6379}
@@ -84,7 +84,36 @@ services:
       - ./deploy/observability/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus-data:/prometheus
     ports: ["127.0.0.1:9090:9090"]
-    depends_on: [api, gateway, worker]
+    depends_on: [api, gateway, worker, postgres-exporter, redis-exporter]
+  postgres-exporter-init:
+    image: postgres:16-alpine
+    profiles: [observability]
+    entrypoint: ["/bin/sh", "/init.sh"]
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-homesentinel}
+      POSTGRES_USER: ${POSTGRES_USER:-homesentinel}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-homesentinel}
+      POSTGRES_EXPORTER_PASSWORD: ${POSTGRES_EXPORTER_PASSWORD:-local-monitor-change-me}
+    volumes: ["./deploy/observability/postgres-exporter-init.sh:/init.sh:ro"]
+    depends_on:
+      postgres: {condition: service_healthy}
+    restart: "no"
+  postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.21.1
+    profiles: [observability]
+    command: ["--config.file=", "--datasource.uri=postgres:5432/${POSTGRES_DB:-homesentinel}?sslmode=disable"]
+    environment:
+      DATA_SOURCE_USER: homesentinel_monitor
+      DATA_SOURCE_PASS: ${POSTGRES_EXPORTER_PASSWORD:-local-monitor-change-me}
+    depends_on:
+      postgres-exporter-init: {condition: service_completed_successfully}
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.99.0
+    profiles: [observability]
+    environment:
+      REDIS_ADDR: redis://redis:6379
+    depends_on:
+      redis: {condition: service_healthy}
   grafana:
     image: grafana/grafana:11.5.2
     profiles: [observability]

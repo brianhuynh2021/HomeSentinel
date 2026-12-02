@@ -2,7 +2,7 @@ groups:
   - name: homesentinel-local
     rules:
       - alert: HomeSentinelScrapeTargetDown
-        expr: up{job=~"homesentinel-api|homesentinel-gateway|homesentinel-worker"} == 0
+        expr: up{job=~"homesentinel-api|homesentinel-gateway|homesentinel-worker|homesentinel-redpanda|homesentinel-postgres|homesentinel-redis"} == 0
         for: 1m
         labels:
           severity: warning
@@ -49,3 +49,43 @@ groups:
         annotations:
           summary: "HomeSentinel could not verify a session's authorization version"
           description: "The API failed closed because the durable authorization version could not be read."
+      - alert: HomeSentinelPostgresUnavailable
+        expr: pg_up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "HomeSentinel PostgreSQL exporter cannot reach the database"
+          description: "PostgreSQL readiness has failed; API writes and authorization checks may be unavailable."
+      - alert: HomeSentinelRedisUnavailable
+        expr: redis_up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "HomeSentinel Redis exporter cannot reach the cache"
+          description: "Redis readiness has failed; API requests fail closed while quota and session state cannot be checked."
+      - alert: HomeSentinelRedpandaNoBrokers
+        expr: redpanda_cluster_brokers < 1
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "HomeSentinel Redpanda reports no active brokers"
+          description: "Event ingestion cannot progress until the broker cluster recovers."
+      - alert: HomeSentinelEventConsumerLag
+        expr: sum(redpanda_kafka_max_offset{redpanda_topic="home-events"}) - sum(redpanda_kafka_consumer_group_committed_offset{redpanda_topic="home-events",redpanda_group="homesentinel-home-workers"}) > 10000
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "HomeSentinel event worker backlog is growing"
+          description: "Estimated event consumer lag is above 10,000 records for at least five minutes."
+      - alert: HomeSentinelPostgresConnectionSaturation
+        expr: sum(pg_stat_activity_count{datname="homesentinel"}) / scalar(pg_settings_max_connections) > 0.8
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "HomeSentinel is using over 80% of PostgreSQL connections"
+          description: "Check API/worker pool sizing, slow queries and leaked connections before the database refuses new sessions."

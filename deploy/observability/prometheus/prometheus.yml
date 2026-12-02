@@ -22,3 +22,13 @@ scrape_configs:
       - names: [worker]
         type: A
         port: 8080
+  - job_name: homesentinel-redpanda
+    metrics_path: /public_metrics
+    static_configs:
+      - targets: [kafka:9644]
+  - job_name: homesentinel-postgres
+    static_configs:
+      - targets: [postgres-exporter:9187]
+  - job_name: homesentinel-redis
+    static_configs:
+      - targets: [redis-exporter:9121]
