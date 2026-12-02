@@ -1,0 +1,35 @@
+groups:
+  - name: homesentinel-local
+    rules:
+      - alert: HomeSentinelScrapeTargetDown
+        expr: up{job=~"homesentinel-api|homesentinel-gateway|homesentinel-worker"} == 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "A HomeSentinel service is not responding to Prometheus scrapes"
+          description: "Prometheus cannot scrape {{ $labels.job }} at {{ $labels.instance }}."
+      - alert: HomeSentinelHighHttp5xxRate
+        expr: sum(rate(homesentinel_http_server_errors_total[5m])) / clamp_min(sum(rate(homesentinel_http_requests_total[5m])), 0.001) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "HomeSentinel HTTP 5xx rate is above 5%"
+          description: "More than 5% of completed HTTP requests returned 5xx over the last five minutes."
+      - alert: HomeSentinelWorkerFailures
+        expr: sum(increase(homesentinel_worker_errors_total[5m])) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "HomeSentinel worker reported processing errors"
+          description: "One or more worker processing errors occurred during the last five minutes."
+      - alert: HomeSentinelGatewayPublishFailures
+        expr: sum(increase(homesentinel_gateway_publish_errors_total[5m])) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "HomeSentinel gateway failed to publish events"
+          description: "One or more gateway publish failures occurred during the last five minutes."

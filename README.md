@@ -58,7 +58,7 @@ In **An ninh tại nhà**, choose a zone and select **Bật camera điện tho�
 
 To schedule the camera, set **Tự bật từ** and **đến** (default 23:00–05:00 in the device’s local time), then select **Bật lịch camera** and grant camera permission. The camera may briefly open for permission before waiting outside the scheduled window. The schedule is active only while this page remains open; it is not saved across reloads. Keep the home screen visible and the device awake: the browser stops the camera when the page is hidden or the view is changed, and resumes it when visible again during the window if permission remains available. **Tắt lịch** or **Dừng camera** disables the schedule and stops capture. Browser restrictions, sleep and timer throttling can delay or prevent scheduled starts and stops; this is not unattended background monitoring.
 
-The detector is a basic image-difference heuristic, sensitive to lighting and camera shake; it cannot recognize a person, vehicle, theft or license plate. It stops when the page is hidden or the user leaves the home screen, and there is no background recording or push. The gateway must be reachable for events to be saved; a browser offline queue is not implemented. Camera access requires HTTPS or localhost. The current Compose setup binds to localhost and has no authentication or TLS, so a phone cannot directly access it as configured. A protected HTTPS deployment with authentication is required before using it from another device; do not expose this demo or use real footage until that work is done.
+The detector is a basic image-difference heuristic, sensitive to lighting and camera shake; it cannot recognize a person, vehicle, theft or license plate. It stops when the page is hidden or the user leaves the home screen, and there is no background recording or push. The gateway must be reachable for events to be saved; a browser offline queue is not implemented. Camera access requires HTTPS or localhost. The current Compose setup binds to localhost and uses HTTP with a shared Basic Auth demo credential, so a phone cannot directly access it as configured. Use HTTPS and per-user authentication before exposing it to another device or network.
 
 ### Optional: phone access on the same LAN
 
@@ -96,12 +96,33 @@ Enter a strong password of at least 12 ASCII characters when prompted. The scrip
 
 ## Operational metrics (local demo)
 
-Each process exposes Prometheus text metrics at `/metrics` and a process liveness endpoint at `/livez`. Local Compose binds API, gateway and worker to `127.0.0.1` ports 8080, 8081 and 8082 respectively. For example, run `curl http://localhost:8082/metrics`. Counters cover HTTP requests and errors, total request duration, worker events committed, duplicate and invalid events, worker failures and gateway publish successes/failures. Values are per process, reset on restart and are not end-to-end latency, histograms, availability SLOs or distributed traces. `livez` only means the process can respond; it is not a dependency readiness guarantee. Do not expose these endpoints to untrusted networks.
+Each process exposes Prometheus text metrics at `/metrics` and a process liveness endpoint at `/livez`. Base local Compose binds API, gateway and worker to `127.0.0.1` ports 8080, 8081 and 8082 respectively. For example, run `curl http://localhost:8082/metrics`. Counters cover HTTP requests and errors, request duration histogram, worker events committed, duplicate and invalid events, worker failures and gateway publish successes/failures. The optional Prometheus and Grafana profile provides a dashboard and alert rules for scrape failures and elevated application errors; it does not configure Alertmanager notifications. Values are per process, reset on restart and are not end-to-end latency, availability SLOs or distributed traces. `livez` only means the process can respond; it is not a dependency readiness guarantee. Do not expose these endpoints to untrusted networks.
 
-Run `python3 tests/metrics_integration.py` against the running Compose stack. Monitoring collection, alerts, tenant isolation, real authentication, HA and scalability testing remain future work.
+Run `python3 tests/metrics_integration.py` against the running Compose stack. Tenant isolation, real per-user authentication, HA and production-scale capacity testing remain future work.
 
 For a small local end-to-end load probe, run `EVENTS=10 CONCURRENCY=2 python3 scripts/load_test.py`. It sends synthetic heartbeats through the gateway and polls the processing status, reporting acknowledgement and observed completion percentiles. Polling and client concurrency affect the measurements, and the script creates persisted events. Results are exploratory and do not establish production capacity, p99 SLOs, or 99.99% availability.
 
 ## Local demo sign-in
 
 Compose protects API routes with HTTP Basic authentication (`demo` / `local-demo-change-me` by default). Set `HOMESENTINEL_USER` and `HOMESENTINEL_PASSWORD` in your shell or `.env` before starting to override them. The browser prompts once and keeps the credential for the current tab session. This is a single-user local demo gate, not multi-tenant identity or production authentication. The gateway is only bound to localhost in Compose.
+
+## Local monitoring
+
+Start the optional monitoring stack with `docker compose --profile observability up -d`. If running the scale profile, use the combined command in the next section so Compose keeps the Nginx edge. Open Grafana at `http://localhost:3000` (local demo credentials default to `admin` / `local-grafana-change-me`) and Prometheus at `http://localhost:9090`. Both ports bind to loopback. The provisioned HomeSentinel dashboard shows request rate, p95 latency, processed-event counters, worker errors and gateway publish errors. Prometheus discovers and scrapes every local API/worker replica, retaining seven days locally. Metrics are process-local counters/histograms; restarting a service resets its series, and this setup is for local inspection rather than an availability/SLO guarantee. Alert rules are visible in Prometheus but there are no outbound notifications. Set `GRAFANA_USER` and `GRAFANA_PASSWORD` before using the dashboard on a shared machine.
+
+
+## Local scale profile
+
+The base Compose profile provisions `home-events` with 12 partitions (replication factor 1 for single-node local testing), allowing up to 12 active consumers in one consumer group. Try multiple stateless API replicas behind the local Nginx edge and multiple workers:
+
+```bash
+docker compose -f compose.yaml -f compose.scale.yaml up -d --build --scale api=2 --scale worker=3
+```
+
+To run the same scale experiment with Prometheus and Grafana, add `--profile observability` before `up`:
+
+```bash
+docker compose -f compose.yaml -f compose.scale.yaml --profile observability up -d --build --scale api=2 --scale worker=3
+```
+
+The scale override removes the direct API host port and exposes the Nginx edge at `http://localhost:8080`. The edge applies a per-source-IP limit of 30 API requests/second with a burst of 60, caps each source at 40 concurrent connections, and adds basic browser security headers. These controls protect this local entry point; they are not global distributed quotas or a substitute for an external WAF. The gateway and stateful services remain single instances. This is a concurrency experiment only. One broker with replication factor 1, one PostgreSQL primary, one SQLite gateway, one host and no load balancer HA cannot establish production scalability or availability. Do not scale gateway replicas because the SQLite outbox is single-writer local storage.

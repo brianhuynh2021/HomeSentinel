@@ -26,6 +26,12 @@ services:
       interval: 10s
       timeout: 5s
       retries: 30
+  topic-init:
+    image: redpandadata/redpanda:v24.2.18
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["rpk topic describe home-events --brokers kafka:9092 >/dev/null 2>&1 || rpk topic create home-events --partitions 12 --replicas 1 --brokers kafka:9092"]
+    depends_on:
+      kafka: {condition: service_healthy}
   gateway:
     build: .
     command: ["--gateway"]
@@ -35,6 +41,9 @@ services:
       ASPNETCORE_URLS: http://+:8080
     ports: ["127.0.0.1:8081:8080"]
     volumes: ["gateway-data:/gateway-data"]
+    depends_on:
+      kafka: {condition: service_healthy}
+      topic-init: {condition: service_completed_successfully}
   api:
     build: .
     environment: &app-env
@@ -51,6 +60,7 @@ services:
       postgres: {condition: service_healthy}
       redis: {condition: service_healthy}
       kafka: {condition: service_healthy}
+      topic-init: {condition: service_completed_successfully}
   worker:
     build: .
     command: ["--worker"]
@@ -60,6 +70,32 @@ services:
       postgres: {condition: service_healthy}
       redis: {condition: service_healthy}
       kafka: {condition: service_healthy}
+      topic-init: {condition: service_completed_successfully}
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    profiles: [observability]
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus", "--storage.tsdb.retention.time=7d"]
+    volumes:
+      - ./deploy/observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/observability/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    ports: ["127.0.0.1:9090:9090"]
+    depends_on: [api, gateway, worker]
+  grafana:
+    image: grafana/grafana:11.5.2
+    profiles: [observability]
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-local-grafana-change-me}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./deploy/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on: [prometheus]
 volumes:
+  prometheus-data:
+  grafana-data:
   postgres-data:
   gateway-data:

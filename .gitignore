@@ -8,3 +8,6 @@ phone-demo-root.crt
 .phone-dev/
 
 .ua/
+.env
+.env.*
+!.env.example

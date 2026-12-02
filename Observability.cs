@@ -5,7 +5,12 @@ using System.Text;
 // Process-local metrics. Do not use camera, event or tenant IDs as labels.
 static class Observability {
  static long requests, requestErrors, requestDurationTicks, processed, duplicates, workerErrors, invalid, published, publishErrors;
- public static void Request(long ticks, bool error) { Interlocked.Increment(ref requests); Interlocked.Add(ref requestDurationTicks,ticks); if(error) Interlocked.Increment(ref requestErrors); }
+ static readonly double[] durationBounds=[.005,.01,.025,.05,.1,.25,.5,1,2.5,5,10];
+ static readonly long[] durationBuckets=new long[durationBounds.Length+1];
+ public static void Request(long ticks, bool error) {
+  Interlocked.Increment(ref requests); Interlocked.Add(ref requestDurationTicks,ticks); if(error) Interlocked.Increment(ref requestErrors);
+  var seconds=ticks/(double)Stopwatch.Frequency; var i=Array.FindIndex(durationBounds,b=>seconds<=b); Interlocked.Increment(ref durationBuckets[i<0?durationBounds.Length:i]);
+ }
  public static void Processed() => Interlocked.Increment(ref processed);
  public static void Duplicate() => Interlocked.Increment(ref duplicates);
  public static void WorkerError() => Interlocked.Increment(ref workerErrors);
@@ -18,6 +23,8 @@ static class Observability {
   Counter("homesentinel_http_requests_total", "Completed HTTP requests except metrics scrapes.", Interlocked.Read(ref requests));
   Counter("homesentinel_http_server_errors_total", "HTTP requests returning status 500 or above.", Interlocked.Read(ref requestErrors));
   b.Append("# HELP homesentinel_http_duration_seconds_total Cumulative HTTP request duration in seconds.\n# TYPE homesentinel_http_duration_seconds_total counter\nhomesentinel_http_duration_seconds_total ").Append((Interlocked.Read(ref requestDurationTicks)/(double)Stopwatch.Frequency).ToString("R",CultureInfo.InvariantCulture)).Append('\n');
+  b.Append("# HELP homesentinel_http_request_duration_seconds HTTP request duration histogram.").Append('\n').Append("# TYPE homesentinel_http_request_duration_seconds histogram").Append('\n');
+  long cumulative=0; for(var i=0;i<durationBounds.Length;i++){cumulative+=Interlocked.Read(ref durationBuckets[i]);b.Append("homesentinel_http_request_duration_seconds_bucket{le=\"").Append(durationBounds[i].ToString("R",CultureInfo.InvariantCulture)).Append("\"} ").Append(cumulative).Append('\n');} cumulative+=Interlocked.Read(ref durationBuckets[^1]); b.Append("homesentinel_http_request_duration_seconds_bucket{le=\"+Inf\"} ").Append(cumulative).Append('\n').Append("homesentinel_http_request_duration_seconds_count ").Append(Interlocked.Read(ref requests)).Append('\n').Append("homesentinel_http_request_duration_seconds_sum ").Append((Interlocked.Read(ref requestDurationTicks)/(double)Stopwatch.Frequency).ToString("R",CultureInfo.InvariantCulture)).Append('\n');
   Counter("homesentinel_events_processed_total", "Events committed by this worker.", Interlocked.Read(ref processed));
   Counter("homesentinel_events_duplicate_total", "Events already committed when redelivered.", Interlocked.Read(ref duplicates));
   Counter("homesentinel_worker_errors_total", "Worker processing failures.", Interlocked.Read(ref workerErrors));

@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
 """Small local end-to-end test; creates synthetic heartbeat events."""
-import concurrent.futures, json, math, os, time, urllib.error, urllib.request, uuid
+import base64, concurrent.futures, json, math, os, time, urllib.error, urllib.request, uuid
 from datetime import datetime, timezone
 
 base=os.environ.get('HOMESENTINEL_URL','http://localhost:8080').rstrip('/')
 count=int(os.environ.get('EVENTS','100'))
 workers=int(os.environ.get('CONCURRENCY','10'))
 timeout=float(os.environ.get('EVENT_TIMEOUT_SECONDS','45'))
+user=os.environ.get('HOMESENTINEL_USER','demo')
+password=os.environ.get('HOMESENTINEL_PASSWORD','local-demo-change-me')
+authorization='Basic '+base64.b64encode(f'{user}:{password}'.encode()).decode()
 if count < 1 or workers < 1 or timeout <= 0:
     raise SystemExit('EVENTS, CONCURRENCY and EVENT_TIMEOUT_SECONDS must be positive')
 
 def send(_):
     event_id=uuid.uuid4().hex
     payload=json.dumps(dict(eventId=event_id,cameraId='front',type='heartbeat',occurredAt=datetime.now(timezone.utc).isoformat(),durationSeconds=0,plate=None)).encode()
-    request=urllib.request.Request(base+'/api/gateway/events',payload,{'Content-Type':'application/json'},method='POST')
+    request=urllib.request.Request(base+'/api/gateway/events',payload,{'Content-Type':'application/json','Authorization':authorization},method='POST')
     started=time.perf_counter()
     try:
         with urllib.request.urlopen(request,timeout=10) as response:
@@ -22,7 +25,8 @@ def send(_):
         deadline=time.monotonic()+timeout
         while time.monotonic()<deadline:
             try:
-                with urllib.request.urlopen(base+'/api/events/'+event_id,timeout=5) as response:
+                status_request=urllib.request.Request(base+'/api/events/'+event_id,headers={'Authorization':authorization})
+                with urllib.request.urlopen(status_request,timeout=5) as response:
                     status=json.load(response).get('status')
                 if status=='processed': return ('processed',accepted,(time.perf_counter()-started)*1000)
                 if status=='rejected': return ('rejected',accepted,None)
