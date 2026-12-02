@@ -53,6 +53,7 @@ try:
     assert request('/api/home/rule','PUT',{'personEnabled':True,'unknownEnabled':True,'departureEnabled':True,'offlineEnabled':True,'startHour':23,'endHour':5,'minimumSeconds':30,'motionEnabled':True},token)[0]==403, 'viewer modified owner-only settings'
     assert request('/api/gateway/connection','PUT',{'paused':True},token)[0]==403, 'viewer modified gateway controls'
     assert request('/api/auth/users/'+username+'/role','PUT',{'role':'member'},owner)[0]==204, 'owner could not change household role'
+    assert request('/api/home',authorization=token)[0]==401, 'role change did not revoke the viewer session'
     code,member_session=request('/api/auth/login','POST',{'username':username,'password':password})
     member_token='Bearer '+member_session['accessToken']
     event={'eventId':uuid.uuid4().hex,'cameraId':'front','type':'heartbeat','occurredAt':datetime.datetime.now(datetime.timezone.utc).isoformat(),'durationSeconds':0,'plate':None}
@@ -66,10 +67,15 @@ try:
     assert request('/api/gateway/events/'+gateway_event['eventId'],authorization=owner)[0]==200, 'owner could not read gateway event status'
     assert request('/api/gateway/events/'+gateway_event['eventId'],authorization=tenant_owner)[0]==404, 'another household could read gateway event status'
     assert request('/api/auth/password','PUT',{'currentPassword':password,'newPassword':changed},member_token)[0]==204, 'password change failed'
+    assert request('/api/home',authorization=member_token)[0]==401, 'password change did not revoke existing sessions'
     assert request('/api/auth/login','POST',{'username':username,'password':password})[0]==401, 'old password remained valid'
-    assert request('/api/auth/login','POST',{'username':username,'password':changed})[0]==200, 'new password did not work'
+    code,updated_session=request('/api/auth/login','POST',{'username':username,'password':changed})
+    assert code==200, 'new password did not work'
+    updated_token='Bearer '+updated_session['accessToken']
+    assert request('/api/home',authorization=updated_token)[0]==200, 'new password session did not work'
     assert request('/api/auth/users/'+username,'DELETE',authorization=owner)[0]==204, 'owner could not revoke membership'
     assert request('/api/auth/login','POST',{'username':username,'password':changed})[0]==401, 'revoked membership still logged in'
+    assert request('/api/home',authorization=updated_token)[0]==401, 'membership revocation did not revoke existing sessions'
     print('PASS: bearer login, password change, owner/member/viewer permissions, household provisioning, data isolation and membership revocation')
 finally:
     request('/api/auth/users/'+username,'DELETE',authorization=owner)

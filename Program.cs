@@ -46,9 +46,17 @@ app.Use(async (context,next) => {
   var passOk=pair.Length==2 && System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(System.Text.Encoding.UTF8.GetBytes(pair[1]),System.Text.Encoding.UTF8.GetBytes(demoPassword));
   if(userOk&&passOk) principal=new ClaimsPrincipal(new ClaimsIdentity(new[]{new Claim(ClaimTypes.NameIdentifier,"local-demo-owner"),new Claim(ClaimTypes.Name,demoUser),new Claim("tenant_id","local-demo"),new Claim(ClaimTypes.Role,"owner")},"Basic"));
  } catch { }
- else if(header.StartsWith("Bearer ",StringComparison.Ordinal)) principal=identities.ValidateToken(header[7..]);
+ var bearer=header.StartsWith("Bearer ",StringComparison.Ordinal);
+ if(bearer)principal=identities.ValidateToken(header[7..]);
  if(principal is null){context.Response.StatusCode=401;context.Response.Headers.WWWAuthenticate="Bearer";return;}
  context.User=principal;
+ if(bearer){
+  var userId=context.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+  if(userId is null||!int.TryParse(context.User.FindFirst("auth_version")?.Value,out var version)){context.Response.StatusCode=401;return;}
+  try {if(!await distributedQuota.IsAuthVersionCurrentAsync(userId,version)){context.Response.StatusCode=401;context.Response.Headers.WWWAuthenticate="Bearer";return;}}
+  catch(RedisException){Observability.QuotaUnavailable();context.Response.StatusCode=503;context.Response.Headers.RetryAfter="2";await context.Response.WriteAsJsonAsync(new {message="Dịch vụ kiểm tra phiên đăng nhập tạm thời không khả dụng."});return;}
+  catch(NpgsqlException){Observability.AuthVersionUnavailable();context.Response.StatusCode=503;context.Response.Headers.RetryAfter="2";await context.Response.WriteAsJsonAsync(new {message="Dịch vụ kiểm tra phiên đăng nhập tạm thời không khả dụng."});return;}
+ }
  if(context.User.FindFirst("tenant_id")?.Value is not { } tenant){context.Response.StatusCode=403;return;}
  try {
   var quota=await distributedQuota.ConsumeTenantAsync(tenant);
@@ -87,4 +95,5 @@ sealed class Database(Settings settings) {
  public async Task<NpgsqlConnection> Open() { var c=new NpgsqlConnection(settings.Database); await c.OpenAsync(); return c; }
  public async Task Initialize() { for(var i=0;;i++) try { await using var c=await Open(); await using var tx=await c.BeginTransactionAsync(); await using var l=new NpgsqlCommand("SELECT pg_advisory_xact_lock(918273)",c,tx); await l.ExecuteNonQueryAsync(); await using var cmd=new NpgsqlCommand("CREATE TABLE IF NOT EXISTS processed_events(event_id text primary key, status text not null, error text, processed_at timestamptz not null default now())",c,tx); await cmd.ExecuteNonQueryAsync(); await tx.CommitAsync(); return; } catch when(i<30) { await Task.Delay(2000); } }
  public async Task<EventResult?> EventStatus(string tenant,string id) { await using var c=await Open();await using var cmd=new NpgsqlCommand("SELECT event_id,status,error FROM tenant_processed_events WHERE tenant_id=@tenant AND event_id=@id",c);cmd.Parameters.AddWithValue("tenant",tenant);cmd.Parameters.AddWithValue("id",id);await using var r=await cmd.ExecuteReaderAsync();return await r.ReadAsync()?new(r.GetString(0),r.GetString(1),r.IsDBNull(2)?null:r.GetString(2)):null; }
+ public async Task<int?> TokenVersion(string userId) { await using var c=await Open();await using var q=new NpgsqlCommand("SELECT token_version FROM auth_users WHERE user_id=@id AND NOT disabled",c);q.Parameters.AddWithValue("id",userId);var value=await q.ExecuteScalarAsync();return value is null or DBNull?null:Convert.ToInt32(value); }
 }

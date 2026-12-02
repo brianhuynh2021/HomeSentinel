@@ -41,3 +41,11 @@ groups:
         annotations:
           summary: "HomeSentinel rejected requests because Redis quota storage failed"
           description: "The API fails closed when the shared quota store is unavailable; restore Redis connectivity."
+      - alert: HomeSentinelAuthVersionStoreUnavailable
+        expr: sum(increase(homesentinel_auth_version_store_failures_total[5m])) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "HomeSentinel could not verify a session's authorization version"
+          description: "The API failed closed because the durable authorization version could not be read."

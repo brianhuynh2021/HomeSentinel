@@ -10,10 +10,10 @@ record CreateTenantInput(string Name);
 record CreateMemberInput(string Username, string Password, string Role = "member");
 record RoleInput(string Role);
 record ChangePasswordInput(string CurrentPassword,string NewPassword);
-record SessionIdentity(string UserId, string Username, string TenantId, string Role, DateTimeOffset ExpiresAt);
+record SessionIdentity(string UserId, string Username, string TenantId, string Role, DateTimeOffset ExpiresAt, int AuthVersion);
 record LoginResult(string AccessToken, string TokenType, DateTimeOffset ExpiresAt, SessionIdentity User);
 
-sealed class IdentityStore(Database database,HomeSecurity homes) {
+sealed class IdentityStore(Database database,HomeSecurity homes,DistributedQuota quota) {
  readonly byte[] signingKey = LoadSigningKey();
  static byte[] LoadSigningKey(){var configured=Environment.GetEnvironmentVariable("AUTH_SIGNING_KEY");if(string.IsNullOrWhiteSpace(configured))throw new InvalidOperationException("Set a private AUTH_SIGNING_KEY with at least 32 bytes.");var key=Encoding.UTF8.GetBytes(configured);if(key.Length<32)throw new InvalidOperationException("AUTH_SIGNING_KEY must contain at least 32 bytes.");return key;}
  static byte[] PasswordHash(string password, byte[] salt) => Rfc2898DeriveBytes.Pbkdf2(password, salt, 600_000, HashAlgorithmName.SHA512, 64);
@@ -24,7 +24,8 @@ sealed class IdentityStore(Database database,HomeSecurity homes) {
   await using var lockCmd=new NpgsqlCommand("SELECT pg_advisory_xact_lock(918275)",c,tx); await lockCmd.ExecuteNonQueryAsync();
   await using var schema=new NpgsqlCommand("""
    CREATE TABLE IF NOT EXISTS auth_tenants(tenant_id text PRIMARY KEY,name text NOT NULL,created_at timestamptz NOT NULL DEFAULT now());
-   CREATE TABLE IF NOT EXISTS auth_users(user_id text PRIMARY KEY,username text NOT NULL UNIQUE,password_hash text NOT NULL,created_at timestamptz NOT NULL DEFAULT now(),disabled boolean NOT NULL DEFAULT false);
+   CREATE TABLE IF NOT EXISTS auth_users(user_id text PRIMARY KEY,username text NOT NULL UNIQUE,password_hash text NOT NULL,created_at timestamptz NOT NULL DEFAULT now(),disabled boolean NOT NULL DEFAULT false,token_version integer NOT NULL DEFAULT 0);
+   ALTER TABLE auth_users ADD COLUMN IF NOT EXISTS token_version integer NOT NULL DEFAULT 0;
    CREATE TABLE IF NOT EXISTS auth_memberships(user_id text NOT NULL REFERENCES auth_users(user_id),tenant_id text NOT NULL REFERENCES auth_tenants(tenant_id),role text NOT NULL CHECK(role IN ('owner','member','viewer')),created_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(user_id,tenant_id));
    CREATE UNIQUE INDEX IF NOT EXISTS auth_users_username_ci ON auth_users(lower(username));
    INSERT INTO auth_tenants(tenant_id,name) VALUES('local-demo','HomeSentinel Demo Home') ON CONFLICT DO NOTHING;
@@ -41,24 +42,24 @@ sealed class IdentityStore(Database database,HomeSecurity homes) {
  public async Task<LoginResult?> Login(LoginInput input) {
   if(string.IsNullOrWhiteSpace(input.Username)||input.Username.Length>64||string.IsNullOrEmpty(input.Password)||input.Password.Length>256) return null;
   await using var c=await database.Open();
-  await using var q=new NpgsqlCommand("SELECT u.user_id,u.username,u.password_hash,m.tenant_id,m.role FROM auth_users u JOIN auth_memberships m USING(user_id) WHERE lower(u.username)=lower(@username) AND NOT u.disabled AND (@tenant IS NULL OR m.tenant_id=@tenant) ORDER BY (m.tenant_id='local-demo') DESC,m.tenant_id LIMIT 1",c);
+  await using var q=new NpgsqlCommand("SELECT u.user_id,u.username,u.password_hash,m.tenant_id,m.role,u.token_version FROM auth_users u JOIN auth_memberships m USING(user_id) WHERE lower(u.username)=lower(@username) AND NOT u.disabled AND (@tenant IS NULL OR m.tenant_id=@tenant) ORDER BY (m.tenant_id='local-demo') DESC,m.tenant_id LIMIT 1",c);
   q.Parameters.AddWithValue("username",input.Username.Trim());q.Parameters.AddWithValue("tenant",NpgsqlTypes.NpgsqlDbType.Text,(object?)input.TenantId??DBNull.Value);
   await using var r=await q.ExecuteReaderAsync(); if(!await r.ReadAsync()) return null;
-  var id=r.GetString(0);var username=r.GetString(1);var stored=r.GetString(2);var tenant=r.GetString(3);var role=r.GetString(4);r.Close();
+  var id=r.GetString(0);var username=r.GetString(1);var stored=r.GetString(2);var tenant=r.GetString(3);var role=r.GetString(4);var authVersion=r.GetInt32(5);r.Close();
   if(!Verify(input.Password,stored)) return null;
-  var expires=DateTimeOffset.UtcNow.AddMinutes(15);var identity=new SessionIdentity(id,username,tenant,role,expires);
+  var expires=DateTimeOffset.UtcNow.AddMinutes(15);var identity=new SessionIdentity(id,username,tenant,role,expires,authVersion);
   return new(Sign(identity),"Bearer",expires,identity);
  }
  bool Verify(string password,string stored) {
   try { var parts=stored.Split('$');if(parts.Length!=4||parts[0]!="pbkdf2-sha512"||parts[1]!="600000")return false;var salt=Decode(parts[2]);var expected=Decode(parts[3]);return CryptographicOperations.FixedTimeEquals(PasswordHash(password,salt),expected); } catch { return false; }
  }
  string Sign(SessionIdentity user) {
-  var header=Encode(Encoding.UTF8.GetBytes("{\"alg\":\"HS256\",\"typ\":\"JWT\"}"));var payload=Encode(JsonSerializer.SerializeToUtf8Bytes(new {iss="homesentinel",aud="homesentinel-api",sub=user.UserId,username=user.Username,tenant_id=user.TenantId,role=user.Role,exp=user.ExpiresAt.ToUnixTimeSeconds()}));var input=$"{header}.{payload}";var signature=HMACSHA256.HashData(signingKey,Encoding.ASCII.GetBytes(input));return $"{input}.{Encode(signature)}";
+  var header=Encode(Encoding.UTF8.GetBytes("{\"alg\":\"HS256\",\"typ\":\"JWT\"}"));var payload=Encode(JsonSerializer.SerializeToUtf8Bytes(new {iss="homesentinel",aud="homesentinel-api",sub=user.UserId,username=user.Username,tenant_id=user.TenantId,role=user.Role,ver=user.AuthVersion,exp=user.ExpiresAt.ToUnixTimeSeconds()}));var input=$"{header}.{payload}";var signature=HMACSHA256.HashData(signingKey,Encoding.ASCII.GetBytes(input));return $"{input}.{Encode(signature)}";
  }
  public ClaimsPrincipal? ValidateToken(string token) {
   try {var p=token.Split('.');if(p.Length!=3)return null;using var head=JsonDocument.Parse(Decode(p[0]));if(head.RootElement.GetProperty("alg").GetString()!="HS256")return null;var signed=$"{p[0]}.{p[1]}";var actual=Decode(p[2]);var expected=HMACSHA256.HashData(signingKey,Encoding.ASCII.GetBytes(signed));if(!CryptographicOperations.FixedTimeEquals(actual,expected))return null;
-   using var doc=JsonDocument.Parse(Decode(p[1]));var root=doc.RootElement;if(root.GetProperty("iss").GetString()!="homesentinel"||root.GetProperty("aud").GetString()!="homesentinel-api")return null;var exp=root.GetProperty("exp").GetInt64();if(exp<=DateTimeOffset.UtcNow.ToUnixTimeSeconds())return null;
-   var claims=new[]{new Claim(ClaimTypes.NameIdentifier,root.GetProperty("sub").GetString()!),new Claim(ClaimTypes.Name,root.GetProperty("username").GetString()!),new Claim("tenant_id",root.GetProperty("tenant_id").GetString()!),new Claim(ClaimTypes.Role,root.GetProperty("role").GetString()!),new Claim("exp",exp.ToString())};return new ClaimsPrincipal(new ClaimsIdentity(claims,"Bearer"));
+   using var doc=JsonDocument.Parse(Decode(p[1]));var root=doc.RootElement;if(root.GetProperty("iss").GetString()!="homesentinel"||root.GetProperty("aud").GetString()!="homesentinel-api")return null;var exp=root.GetProperty("exp").GetInt64();if(exp<=DateTimeOffset.UtcNow.ToUnixTimeSeconds())return null;var version=root.TryGetProperty("ver",out var v)?v.GetInt32():0;if(version<0)return null;
+   var claims=new[]{new Claim(ClaimTypes.NameIdentifier,root.GetProperty("sub").GetString()!),new Claim(ClaimTypes.Name,root.GetProperty("username").GetString()!),new Claim("tenant_id",root.GetProperty("tenant_id").GetString()!),new Claim(ClaimTypes.Role,root.GetProperty("role").GetString()!),new Claim("auth_version",version.ToString()),new Claim("exp",exp.ToString())};return new ClaimsPrincipal(new ClaimsIdentity(claims,"Bearer"));
   }catch{return null;}
  }
  public async Task<bool> CreateMember(string username,string password,string tenantId,string role) {
@@ -78,16 +79,19 @@ sealed class IdentityStore(Database database,HomeSecurity homes) {
  }
  public async Task<bool> ChangePassword(string userId,string currentPassword,string newPassword) {
   if(newPassword.Length is <12 or >256)return false;await using var c=await database.Open();
-  await using var q=new NpgsqlCommand("SELECT password_hash FROM auth_users WHERE user_id=@id AND NOT disabled",c);q.Parameters.AddWithValue("id",userId);var stored=(string?)await q.ExecuteScalarAsync();if(stored is null||!Verify(currentPassword,stored))return false;
+  await using var tx=await c.BeginTransactionAsync();await using var q=new NpgsqlCommand("SELECT password_hash FROM auth_users WHERE user_id=@id AND NOT disabled FOR UPDATE",c,tx);q.Parameters.AddWithValue("id",userId);var stored=(string?)await q.ExecuteScalarAsync();if(stored is null||!Verify(currentPassword,stored))return false;
   var salt=RandomNumberGenerator.GetBytes(16);var hash=$"pbkdf2-sha512$600000${Encode(salt)}${Encode(PasswordHash(newPassword,salt))}";
-  await using var update=new NpgsqlCommand("UPDATE auth_users SET password_hash=@hash WHERE user_id=@id",c);update.Parameters.AddWithValue("id",userId);update.Parameters.AddWithValue("hash",hash);return await update.ExecuteNonQueryAsync()==1;
+  await using var update=new NpgsqlCommand("UPDATE auth_users SET password_hash=@hash,token_version=token_version+1 WHERE user_id=@id RETURNING token_version",c,tx);update.Parameters.AddWithValue("id",userId);update.Parameters.AddWithValue("hash",hash);var version=Convert.ToInt32(await update.ExecuteScalarAsync());await tx.CommitAsync();await quota.AdvanceAuthVersionAsync(userId,version);return true;
  }
  public async Task<bool> SetRole(string username,string tenantId,string role) {
-  if(role is not ("member" or "viewer"))return false;await using var c=await database.Open();
-  await using var q=new NpgsqlCommand("UPDATE auth_memberships SET role=@role FROM auth_users u WHERE auth_memberships.user_id=u.user_id AND lower(u.username)=lower(@username) AND auth_memberships.tenant_id=@tenant AND auth_memberships.role<>'owner'",c);q.Parameters.AddWithValue("role",role);q.Parameters.AddWithValue("username",username.Trim());q.Parameters.AddWithValue("tenant",tenantId);return await q.ExecuteNonQueryAsync()==1;
+  if(role is not ("member" or "viewer"))return false;await using var c=await database.Open();await using var tx=await c.BeginTransactionAsync();
+  string? userId;await using(var q=new NpgsqlCommand("UPDATE auth_memberships SET role=@role FROM auth_users u WHERE auth_memberships.user_id=u.user_id AND lower(u.username)=lower(@username) AND auth_memberships.tenant_id=@tenant AND auth_memberships.role<>'owner' RETURNING auth_memberships.user_id",c,tx)){q.Parameters.AddWithValue("role",role);q.Parameters.AddWithValue("username",username.Trim());q.Parameters.AddWithValue("tenant",tenantId);userId=(string?)await q.ExecuteScalarAsync();}
+  if(userId is null)return false;await using var bump=new NpgsqlCommand("UPDATE auth_users SET token_version=token_version+1 WHERE user_id=@id RETURNING token_version",c,tx);bump.Parameters.AddWithValue("id",userId);var version=Convert.ToInt32(await bump.ExecuteScalarAsync());await tx.CommitAsync();await quota.AdvanceAuthVersionAsync(userId,version);return true;
  }
  public async Task<bool> RevokeMembership(string username,string tenantId) {
-  await using var c=await database.Open();await using var q=new NpgsqlCommand("DELETE FROM auth_memberships m USING auth_users u WHERE m.user_id=u.user_id AND lower(u.username)=lower(@username) AND m.tenant_id=@tenant AND m.role<>'owner'",c);q.Parameters.AddWithValue("username",username.Trim());q.Parameters.AddWithValue("tenant",tenantId);return await q.ExecuteNonQueryAsync()==1;
+  await using var c=await database.Open();await using var tx=await c.BeginTransactionAsync();string? userId;
+  await using(var q=new NpgsqlCommand("DELETE FROM auth_memberships m USING auth_users u WHERE m.user_id=u.user_id AND lower(u.username)=lower(@username) AND m.tenant_id=@tenant AND m.role<>'owner' RETURNING m.user_id",c,tx)){q.Parameters.AddWithValue("username",username.Trim());q.Parameters.AddWithValue("tenant",tenantId);userId=(string?)await q.ExecuteScalarAsync();}
+  if(userId is null)return false;await using var bump=new NpgsqlCommand("UPDATE auth_users SET token_version=token_version+1 WHERE user_id=@id RETURNING token_version",c,tx);bump.Parameters.AddWithValue("id",userId);var version=Convert.ToInt32(await bump.ExecuteScalarAsync());await tx.CommitAsync();await quota.AdvanceAuthVersionAsync(userId,version);return true;
  }
 }
 
@@ -99,7 +103,8 @@ static class IdentityEndpoints {
    QuotaDecision limit;try{limit=await quota.ConsumeLoginAsync(input.Username,quota.ClientIp(context));}catch(RedisException){Observability.QuotaUnavailable();context.Response.Headers.RetryAfter="2";return Results.Json(new {message="Dịch vụ giới hạn đăng nhập tạm thời không khả dụng."},statusCode:503);}
    if(!limit.Allowed){Observability.RateLimited();context.Response.Headers.RetryAfter=limit.RetryAfterSeconds.ToString();context.Response.Headers["X-RateLimit-Limit"]=limit.Limit.ToString();context.Response.Headers["X-RateLimit-Remaining"]="0";return Results.Json(new {message="Đăng nhập quá nhiều lần. Hãy thử lại sau."},statusCode:429);}
    context.Response.Headers["X-RateLimit-Limit"]=limit.Limit.ToString();context.Response.Headers["X-RateLimit-Remaining"]=limit.Remaining.ToString();
-   return await identities.Login(input) is { } result?Results.Ok(result):Results.Unauthorized();
+   try {var result=await identities.Login(input);if(result is null)return Results.Unauthorized();await quota.PrimeAuthVersionAsync(result.User.UserId,result.User.AuthVersion);return Results.Ok(result);}
+   catch(RedisException){Observability.QuotaUnavailable();context.Response.Headers.RetryAfter="2";return Results.Json(new {message="Dịch vụ phiên đăng nhập tạm thời không khả dụng."},statusCode:503);}
   });
   app.MapGet("/api/auth/session",(HttpContext ctx)=>Results.Ok(new {authenticated=true,user=ctx.User.Identity?.Name,tenantId=ctx.User.FindFirst("tenant_id")?.Value,role=ctx.User.FindFirst(ClaimTypes.Role)?.Value}));
   app.MapPost("/api/auth/users",async (CreateMemberInput input,HttpContext ctx,IdentityStore identities)=>{

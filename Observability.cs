@@ -4,7 +4,7 @@ using System.Text;
 
 // Process-local metrics. Do not use camera, event or tenant IDs as labels.
 static class Observability {
- static long requests, requestErrors, requestDurationTicks, processed, duplicates, workerErrors, invalid, published, publishErrors, rateLimited, quotaUnavailable;
+ static long requests, requestErrors, requestDurationTicks, processed, duplicates, workerErrors, invalid, published, publishErrors, rateLimited, quotaUnavailable, authVersionUnavailable;
  static readonly double[] durationBounds=[.005,.01,.025,.05,.1,.25,.5,1,2.5,5,10];
  static readonly long[] durationBuckets=new long[durationBounds.Length+1];
  public static void Request(long ticks, bool error) {
@@ -19,6 +19,7 @@ static class Observability {
  public static void PublishError() => Interlocked.Increment(ref publishErrors);
  public static void RateLimited() => Interlocked.Increment(ref rateLimited);
  public static void QuotaUnavailable() => Interlocked.Increment(ref quotaUnavailable);
+ public static void AuthVersionUnavailable() => Interlocked.Increment(ref authVersionUnavailable);
  public static string Render() {
   var b=new StringBuilder();
   void Counter(string name, string help, long value) { b.Append("# HELP ").Append(name).Append(' ').Append(help).Append('\n').Append("# TYPE ").Append(name).Append(" counter\n").Append(name).Append(' ').Append(value.ToString(CultureInfo.InvariantCulture)).Append('\n'); }
@@ -35,6 +36,7 @@ static class Observability {
   Counter("homesentinel_gateway_publish_errors_total", "Gateway publisher failures.", Interlocked.Read(ref publishErrors));
   Counter("homesentinel_rate_limited_requests_total", "Requests rejected by the shared Redis quota.", Interlocked.Read(ref rateLimited));
   Counter("homesentinel_quota_store_failures_total", "Requests rejected because the shared Redis quota store was unavailable.", Interlocked.Read(ref quotaUnavailable));
+  Counter("homesentinel_auth_version_store_failures_total", "Requests rejected because the durable authorization version could not be read.", Interlocked.Read(ref authVersionUnavailable));
   return b.ToString();
  }
  public static void Configure(WebApplication app) {
