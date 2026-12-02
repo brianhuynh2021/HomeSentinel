@@ -47,8 +47,36 @@ static class Observability {
  }
  static string Escape(string value)=>value.Replace("\\","\\\\").Replace("\"","\\\"").Replace("\n","\\n");
  static string BoundedMethod(string method)=>method is "GET" or "POST" or "PUT" or "PATCH" or "DELETE" or "HEAD" or "OPTIONS"?method:"OTHER";
+ public static void ConfigureLogging(ILoggingBuilder logging) {
+  logging.ClearProviders();
+  logging.AddJsonConsole(options=>options.IncludeScopes=true);
+  logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics",LogLevel.Warning);
+ }
  public static void Configure(WebApplication app) {
-  app.Use(async (context,next) => { if(context.Request.Path == "/metrics") { await next(); return; } var start=Stopwatch.GetTimestamp(); var failed=false; try { await next(); } catch { failed=true; throw; } finally { Request(Stopwatch.GetTimestamp()-start,failed || context.Response.StatusCode>=500); var endpoint=context.GetEndpoint() as RouteEndpoint;var route=endpoint?.RoutePattern.RawText??"unmatched";var status=failed?500:context.Response.StatusCode;var key=(BoundedMethod(context.Request.Method),route,status);routeRequests.AddOrUpdate(key,1,static (_,count)=>count+1); } });
+  app.Use(async (context,next) => {
+   if(context.Request.Path=="/metrics"){await next();return;}
+   context.Response.OnStarting(static state=>{
+    var http=(HttpContext)state;http.Response.Headers["X-Request-ID"]=http.TraceIdentifier;
+    if(Activity.Current is { } activity)http.Response.Headers["X-Trace-ID"]=activity.TraceId.ToString();
+    return Task.CompletedTask;
+   },context);
+   var start=Stopwatch.GetTimestamp();Exception? failure=null;
+   try{await next();}catch(Exception ex){failure=ex;throw;}
+   finally{
+    var elapsed=Stopwatch.GetTimestamp()-start;var durationMs=elapsed*1000d/Stopwatch.Frequency;
+    var status=failure is null?context.Response.StatusCode:500;Request(elapsed,failure is not null||status>=500);
+    var endpoint=context.GetEndpoint() as RouteEndpoint;var route=endpoint?.RoutePattern.RawText??"unmatched";var method=BoundedMethod(context.Request.Method);
+    routeRequests.AddOrUpdate((method,route,status),1,static (_,count)=>count+1);
+    if(failure is not null||status>=500||durationMs>=1000){
+     var logger=context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("HomeSentinel.Http");
+     using(logger.BeginScope(new Dictionary<string,object?>{{"RequestId",context.TraceIdentifier},{"TraceId",Activity.Current?.TraceId.ToString()??"unavailable"},{"Method",method},{"Route",route},{"StatusCode",status}})){
+      if(failure is not null)logger.LogError(failure,"HTTP request failed after {DurationMs} ms",Math.Round(durationMs,2));
+      else if(status>=500)logger.LogWarning("HTTP request returned a server error after {DurationMs} ms",Math.Round(durationMs,2));
+      else logger.LogWarning("Slow HTTP request completed after {DurationMs} ms",Math.Round(durationMs,2));
+     }
+    }
+   }
+  });
   app.MapGet("/metrics", () => Results.Text(Render(),"text/plain; version=0.0.4; charset=utf-8"));
   app.MapGet("/livez", () => Results.Ok(new {status="ok"}));
  }

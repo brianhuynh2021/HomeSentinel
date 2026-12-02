@@ -6,6 +6,7 @@ using Microsoft.Data.Sqlite;
 static class GatewayApp {
  public static async Task Run(string[] args) {
   var builder=WebApplication.CreateBuilder(args);
+  Observability.ConfigureLogging(builder.Logging);
   builder.Services.AddSingleton<GatewayStore>();builder.Services.AddSingleton<GatewayState>();builder.Services.AddHostedService<GatewayPublisher>();
   var app=builder.Build();Observability.Configure(app);await app.Services.GetRequiredService<GatewayStore>().Initialize();
   app.MapGet("/health",()=>Results.Ok(new {status="ok", storage="sqlite"}));

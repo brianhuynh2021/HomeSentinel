@@ -6,6 +6,7 @@ using StackExchange.Redis;
 
 if (args.Contains("--gateway")) { await GatewayApp.Run(args); return; }
 var builder = WebApplication.CreateBuilder(args);
+Observability.ConfigureLogging(builder.Logging);
 var rawDatabase=Environment.GetEnvironmentVariable("DATABASE_URL") ?? "Host=localhost;Port=5432;Database=homesentinel;Username=homesentinel;Password=homesentinel";
 var poolSize=int.TryParse(Environment.GetEnvironmentVariable("DB_POOL_MAX"),out var configuredPool)?Math.Clamp(configuredPool,1,100):10;
 var databaseBuilder=new NpgsqlConnectionStringBuilder(rawDatabase){MaxPoolSize=poolSize,Timeout=5,CommandTimeout=15};
