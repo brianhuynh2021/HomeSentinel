@@ -47,6 +47,6 @@ try:
  finally:cmd('start','kafka')
  wait(lambda:processed(two),timeout=120)
  wait(lambda:status()['pending']==baseline,timeout=120)
- print('PASS: durable SQLite enqueue, duplicate/conflict, pause, gateway restart, actual Kafka outage, recovery and processing')
+ print('PASS: durable PostgreSQL enqueue, duplicate/conflict, pause, gateway restart, actual Kafka outage, recovery and processing')
 finally:
  request(GATEWAY,'PUT','/connection?tenantId='+TENANT,{'paused':initial_paused})

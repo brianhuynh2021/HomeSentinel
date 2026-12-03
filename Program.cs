@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Security.Claims;
+using System.Diagnostics;
 using Confluent.Kafka;
 using Npgsql;
 using StackExchange.Redis;
@@ -7,6 +8,7 @@ using StackExchange.Redis;
 if (args.Contains("--gateway")) { await GatewayApp.Run(args); return; }
 var builder = WebApplication.CreateBuilder(args);
 Observability.ConfigureLogging(builder.Logging);
+Observability.ConfigureTelemetry(builder.Services,args.Contains("--worker")?"homesentinel-worker":"homesentinel-api");
 var rawDatabase=Environment.GetEnvironmentVariable("DATABASE_URL") ?? "Host=localhost;Port=5432;Database=homesentinel;Username=homesentinel;Password=homesentinel";
 var poolSize=int.TryParse(Environment.GetEnvironmentVariable("DB_POOL_MAX"),out var configuredPool)?Math.Clamp(configuredPool,1,100):10;
 var databaseBuilder=new NpgsqlConnectionStringBuilder(rawDatabase){MaxPoolSize=poolSize,Timeout=5,CommandTimeout=15};
@@ -87,7 +89,12 @@ record EventResult(string EventId, string Status, string? Error);
 sealed class Producer : IDisposable {
  readonly IProducer<string,string> producer;
  public Producer(Settings s) => producer = new ProducerBuilder<string,string>(new ProducerConfig { BootstrapServers = s.Kafka, Acks = Acks.All, EnableIdempotence = true, MessageTimeoutMs = 10000 }).Build();
- public Task SendHome(HomeEvent e) => producer.ProduceAsync("home-events", new Message<string,string> { Key = $"{e.TenantId}:{e.CameraId}", Value = JsonSerializer.Serialize(e) });
+ public async Task SendHome(HomeEvent e) {
+  using var activity=Observability.Events.StartActivity("homesentinel.event.publish",ActivityKind.Producer);
+  activity?.SetTag("messaging.system","kafka");activity?.SetTag("messaging.destination.name","home-events");
+  var headers=new Headers();if(activity is not null){headers.Add("traceparent",System.Text.Encoding.UTF8.GetBytes(activity.Id!));if(!string.IsNullOrEmpty(activity.TraceStateString))headers.Add("tracestate",System.Text.Encoding.UTF8.GetBytes(activity.TraceStateString));}
+  await producer.ProduceAsync("home-events",new Message<string,string> { Key = $"{e.TenantId}:{e.CameraId}", Value = JsonSerializer.Serialize(e),Headers=headers });
+ }
  public Task SendHomeDeadLetter(string value) => producer.ProduceAsync("home-events-dead-letter", new Message<string,string> { Key = "invalid", Value = value });
  public void Dispose() => producer.Dispose();
 }

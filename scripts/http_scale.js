@@ -12,7 +12,13 @@ const maxVUs = Number(__ENV.MAX_VUS || 1000);
 const failures = new Counter('homesentinel_load_failures_total');
 const tokenPool = __ENV.TOKEN_POOL_FILE ? JSON.parse(open(__ENV.TOKEN_POOL_FILE)) : null;
 
+for (const [name, value] of Object.entries({ API_RPS: apiRps, EVENT_RPS: eventRps, HEARTBEAT_RPS: heartbeatRps, PREALLOCATED_VUS: preAllocatedVUs, MAX_VUS: maxVUs })) {
+  if (!Number.isInteger(value) || value < 1) throw new Error(`${name} must be a positive integer`);
+}
+if (maxVUs < preAllocatedVUs) throw new Error('MAX_VUS must be at least PREALLOCATED_VUS');
+
 export const options = {
+  summaryTrendStats: ['avg', 'min', 'med', 'p(95)', 'p(99)', 'max'],
   scenarios: {
     api_reads: { executor: 'constant-arrival-rate', rate: apiRps, timeUnit: '1s', duration, preAllocatedVUs, maxVUs, exec: 'apiRead' },
     camera_events: { executor: 'constant-arrival-rate', rate: eventRps, timeUnit: '1s', duration, preAllocatedVUs, maxVUs, exec: 'cameraEvent' },
@@ -21,6 +27,7 @@ export const options = {
   thresholds: {
     http_req_failed: ['rate<0.01'],
     checks: ['rate>0.99'],
+    dropped_iterations: ['count==0'],
   },
 };
 

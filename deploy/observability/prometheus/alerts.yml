@@ -2,7 +2,7 @@ groups:
   - name: homesentinel-local
     rules:
       - alert: HomeSentinelScrapeTargetDown
-        expr: up{job=~"homesentinel-api|homesentinel-gateway|homesentinel-worker|homesentinel-redpanda|homesentinel-postgres|homesentinel-redis|homesentinel-nginx"} == 0
+        expr: up{job=~"homesentinel-api|homesentinel-gateway|homesentinel-worker|homesentinel-kafka|homesentinel-postgres|homesentinel-redis|homesentinel-nginx"} == 0
         for: 1m
         labels:
           severity: warning
@@ -65,16 +65,16 @@ groups:
         annotations:
           summary: "HomeSentinel Redis exporter cannot reach the cache"
           description: "Redis readiness has failed; API requests fail closed while quota and session state cannot be checked."
-      - alert: HomeSentinelRedpandaNoBrokers
-        expr: redpanda_cluster_brokers < 1
+      - alert: HomeSentinelKafkaNoBrokers
+        expr: kafka_brokers < 1
         for: 1m
         labels:
           severity: critical
         annotations:
-          summary: "HomeSentinel Redpanda reports no active brokers"
+          summary: "HomeSentinel Kafka exporter reports no active brokers"
           description: "Event ingestion cannot progress until the broker cluster recovers."
       - alert: HomeSentinelEventConsumerLag
-        expr: sum(redpanda_kafka_max_offset{redpanda_topic="home-events"}) - sum(redpanda_kafka_consumer_group_committed_offset{redpanda_topic="home-events",redpanda_group="homesentinel-home-workers"}) > 10000
+        expr: sum(kafka_consumergroup_lag{topic="home-events",consumergroup="homesentinel-home-workers"} >= 0) > 10000
         for: 5m
         labels:
           severity: warning

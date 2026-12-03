@@ -26,35 +26,56 @@ services:
       timeout: 3s
       retries: 20
   kafka:
-    image: redpandadata/redpanda:v24.2.18
-    command: ["redpanda", "start", "--overprovisioned", "--smp", "1", "--memory", "512M", "--reserve-memory", "0M", "--node-id", "0", "--check=false", "--kafka-addr", "internal://0.0.0.0:9092,external://0.0.0.0:19092", "--advertise-kafka-addr", "internal://kafka:9092,external://localhost:19092"]
+    image: apache/kafka:4.1.2
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: ${KAFKA_HEAP_OPTS:--Xms128m -Xmx512m}
+    volumes: ["kafka-data:/var/lib/kafka/data"]
     logging: *logging-defaults
     healthcheck:
-      test: ["CMD-SHELL", "rpk cluster health | grep -q 'Healthy:.*true'"]
-      interval: 10s
-      timeout: 5s
-      retries: 30
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
   topic-init:
-    image: redpandadata/redpanda:v24.2.18
+    image: apache/kafka:4.1.2
     entrypoint: ["/bin/sh", "-c"]
-    command: ["rpk topic describe home-events --brokers kafka:9092 >/dev/null 2>&1 || rpk topic create home-events --partitions 12 --replicas 1 --brokers kafka:9092"]
+    command:
+      - |
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic home-events --partitions 12 --replication-factor 1 &&
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic home-events-dead-letter --partitions 1 --replication-factor 1
     logging: *logging-defaults
     depends_on:
       kafka: {condition: service_healthy}
   gateway:
+    image: homesentinel-app:local
     build: .
     command: ["--gateway"]
     logging: *logging-defaults
     environment:
       KAFKA_BOOTSTRAP: kafka:9092
-      GATEWAY_DB: /gateway-data/gateway.db
+      DATABASE_URL: Host=postgres;Port=5432;Database=${POSTGRES_DB:-homesentinel};Username=${POSTGRES_USER:-homesentinel};Password=${POSTGRES_PASSWORD:-homesentinel}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-1}
       ASPNETCORE_URLS: http://+:8080
     ports: ["127.0.0.1:8081:8080"]
-    volumes: ["gateway-data:/gateway-data"]
     depends_on:
-      kafka: {condition: service_healthy}
-      topic-init: {condition: service_completed_successfully}
+      postgres: {condition: service_healthy}
   api:
+    image: homesentinel-app:local
     build: .
     environment: &app-env
       DATABASE_URL: Host=postgres;Port=5432;Database=${POSTGRES_DB:-homesentinel};Username=${POSTGRES_USER:-homesentinel};Password=${POSTGRES_PASSWORD:-homesentinel}
@@ -66,6 +87,8 @@ services:
       HOMESENTINEL_PASSWORD: ${HOMESENTINEL_PASSWORD:-local-demo-change-me}
       AUTH_SIGNING_KEY: ${AUTH_SIGNING_KEY:?Set a private AUTH_SIGNING_KEY in .env}
       ALLOW_DEMO_BASIC_AUTH: ${ALLOW_DEMO_BASIC_AUTH:-false}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-1}
       API_REQUESTS_PER_MINUTE: ${API_REQUESTS_PER_MINUTE:-600}
       AUTH_LOGIN_ATTEMPTS_PER_MINUTE: ${AUTH_LOGIN_ATTEMPTS_PER_MINUTE:-10}
       ASPNETCORE_URLS: http://+:8080
@@ -78,11 +101,13 @@ services:
       topic-init: {condition: service_completed_successfully}
   edge:
     image: nginx:1.25-alpine
+    profiles: [observability, scale]
     logging: *logging-defaults
     volumes:
       - ./deploy/scale/nginx.conf:/etc/nginx/nginx.conf:ro
     depends_on: [api]
   worker:
+    image: homesentinel-app:local
     build: .
     command: ["--worker"]
     logging: *logging-defaults
@@ -103,7 +128,21 @@ services:
       - ./deploy/observability/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus-data:/prometheus
     ports: ["127.0.0.1:9090:9090"]
-    depends_on: [api, gateway, worker, postgres-exporter, redis-exporter, nginx-exporter]
+    depends_on: [api, gateway, worker, postgres-exporter, redis-exporter, nginx-exporter, kafka-exporter]
+  jaeger:
+    image: jaegertracing/all-in-one:1.66.0
+    profiles: [observability]
+    logging: *logging-defaults
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports: ["127.0.0.1:16686:16686"]
+  kafka-exporter:
+    image: danielqsj/kafka-exporter:v1.9.0
+    profiles: [observability]
+    command: ["--kafka.server=kafka:9092", "--kafka.version=4.1.0"]
+    logging: *logging-defaults
+    depends_on:
+      kafka: {condition: service_healthy}
   postgres-exporter-init:
     image: postgres:16-alpine
     profiles: [observability]
@@ -160,4 +199,4 @@ volumes:
   prometheus-data:
   grafana-data:
   postgres-data:
-  gateway-data:
+  kafka-data:

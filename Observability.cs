@@ -3,9 +3,14 @@ using System.Globalization;
 using System.Text;
 using System.Collections.Concurrent;
 using Microsoft.AspNetCore.Routing;
+using OpenTelemetry;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
 
 // Process-local metrics. Do not use camera, event or tenant IDs as labels.
 static class Observability {
+ static readonly ActivitySource EventActivities = new("HomeSentinel.Events", "1.0.0");
+ public static ActivitySource Events => EventActivities;
  static long requests, requestErrors, requestDurationTicks, processed, duplicates, workerErrors, invalid, published, publishErrors, rateLimited, quotaUnavailable, authVersionUnavailable;
  static readonly double[] durationBounds=[.005,.01,.025,.05,.1,.25,.5,1,2.5,5,10];
  static readonly long[] durationBuckets=new long[durationBounds.Length+1];
@@ -50,7 +55,28 @@ static class Observability {
  public static void ConfigureLogging(ILoggingBuilder logging) {
   logging.ClearProviders();
   logging.AddJsonConsole(options=>options.IncludeScopes=true);
-  logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics",LogLevel.Warning);
+  logging.AddFilter("Microsoft.AspNetCore",LogLevel.Warning);
+ }
+ public static void ConfigureTelemetry(IServiceCollection services, string serviceName) {
+  var endpoint=Environment.GetEnvironmentVariable("OTEL_EXPORTER_OTLP_ENDPOINT");
+  services.AddOpenTelemetry().ConfigureResource(resource=>resource.AddService(serviceName))
+   .WithTracing(tracing=>{
+    tracing.SetSampler(new ParentBasedSampler(new TraceIdRatioBasedSampler(
+      double.TryParse(Environment.GetEnvironmentVariable("OTEL_TRACES_SAMPLER_ARG"),CultureInfo.InvariantCulture,out var ratio)?Math.Clamp(ratio,0,1):1)));
+    tracing.AddProcessor(new SensitiveSpanTagProcessor());
+    tracing.AddAspNetCoreInstrumentation(options=>options.RecordException=false)
+      .AddHttpClientInstrumentation(options=>options.RecordException=false)
+      .AddSource("HomeSentinel.Events").AddSource("Npgsql");
+    if(!string.IsNullOrWhiteSpace(endpoint))tracing.AddOtlpExporter(options=>options.Endpoint=new Uri(endpoint));
+   });
+ }
+ sealed class SensitiveSpanTagProcessor : BaseProcessor<Activity> {
+  public override void OnEnd(Activity activity) {
+   foreach(var tag in activity.TagObjects) {
+    var key=tag.Key;
+    if(key is "url.full" or "url.query" or "http.target" or "db.statement" or "db.query.text" or "enduser.id" or "user.id")activity.SetTag(key,null);
+   }
+  }
  }
  public static void Configure(WebApplication app) {
   app.Use(async (context,next) => {

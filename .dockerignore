@@ -4,3 +4,12 @@ data/
 .git/
 .github/
 gateway-data/
+.env
+.env.*
+.phone-dev/
+.ua/
+tests/
+docs/
+scripts/
+deploy/
+README.md
