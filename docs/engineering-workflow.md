@@ -2,6 +2,8 @@
 
 This document turns Understand → Design → Execute → Verify into a practical workflow for this repository. Not every change needs a large design, TDD, or a benchmark; choose verification appropriate to the scope and risk.
 
+The [current architecture diagrams](architecture.md) show the deployed component roles and event acknowledgement sequence. The [large-scale design](system-design-100m.md) remains a proposal.
+
 ## 1. Understand: find evidence
 
 - Read the [README](../README.md) and relevant code and tests. Identify current behavior, inputs, outputs, failures, and limitations. Reference paths and functions when explaining findings.

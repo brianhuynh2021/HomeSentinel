@@ -28,17 +28,17 @@ The app image uses the .NET 8 `jammy-chiseled-extra` runtime, which retains ICU 
 
 Repeated builds can leave dangling images and BuildKit cache on disk. Check `docker system df` first. `docker image prune -f` removes unused dangling images; `docker image prune -af` also removes unused tagged images across **all** Docker projects, so those projects may need to pull or rebuild them later. `docker builder prune -af` removes unused build cache across all projects, including the NuGet cache, so later builds may take longer. These commands do not delete running containers or named data volumes. Do not run `docker compose down -v` to free space unless you intend to delete the demo data.
 
-Redis provides shared request quotas across API replicas. It is not used as a home-domain cache in the current pipeline.
+Redis provides shared request quotas, a short-lived authorization-version cache and a bounded cache for completed synthetic vehicle results.
 
 ## Architecture
+
+See the [current architecture and event-flow diagrams](docs/architecture.md) for the implemented components, trust boundaries and acknowledgement sequence. The [large-scale system design](docs/system-design-100m.md) describes a proposed architecture rather than deployed behavior.
 
 Apache Kafka runs in single-node KRaft mode with its data in the `kafka-data` volume. This is a new broker: existing Redpanda topic records and consumer offsets are not migrated.
 
 The local Kafka heap defaults to 128–256 MiB; set `KAFKA_HEAP_OPTS` to raise it for load experiments if needed. This is a heap setting, not a limit on the broker's total memory. The broker health check runs every 30 seconds and requires three failures to report an unhealthy broker, after the startup grace period.
 
 Phone browser or simulator → .NET gateway (PostgreSQL outbox) → Apache Kafka → .NET worker → PostgreSQL → home dashboard. Broker acknowledgement and worker processing are separate. This demo uses at-least-once delivery with idempotent database processing, not exactly-once delivery.
-
-The [large-scale system design](docs/system-design-100m.md) is a proposal, not an implementation or benchmark.
 
 ## Home monitoring (simulated)
 
