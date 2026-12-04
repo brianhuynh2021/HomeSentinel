@@ -1,6 +1,6 @@
 # Current architecture and detailed flows
 
-These diagrams describe the code in this repository, not Motorola Solutions' internal platform or the [proposed large-scale design](system-design-100m.md). The container view shows process boundaries; each following diagram traces one implemented flow, including decisions and durable state. See the [R62212 alignment review](r62212-alignment.md) for job-specific evidence and gaps.
+These diagrams describe the code in this repository, not Motorola Solutions' internal platform or the [proposed large-scale design](system-design-100m.md). The container view shows process boundaries; each following diagram traces one implemented flow, including decisions and durable state. For a step-by-step explanation and interview narrative, see the [Vietnamese walkthrough](architecture-walkthrough-vi.md). See the [R62212 alignment review](r62212-alignment.md) for job-specific evidence and gaps.
 
 ## Container view and trust boundary
 
