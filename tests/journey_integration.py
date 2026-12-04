@@ -2,9 +2,8 @@
 """Verify individual event status through the gateway proxy and worker."""
 import json, time, urllib.error, urllib.request, uuid
 from datetime import datetime, timezone
-from auth_client import owner_authorization
+from auth_client import BASE, owner_authorization
 
-BASE = 'http://localhost:8080'
 def request(method, path, body=None):
     data = None if body is None else json.dumps(body).encode()
     req = urllib.request.Request(BASE + path, data, {'Content-Type': 'application/json', 'Authorization': owner_authorization()}, method=method)

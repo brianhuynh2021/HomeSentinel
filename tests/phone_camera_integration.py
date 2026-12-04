@@ -2,8 +2,7 @@
 """Exercise a phone-style motion event through gateway, worker, alert and timeline."""
 import json, time, urllib.error, urllib.parse, urllib.request, uuid
 from datetime import datetime, timezone
-from auth_client import owner_authorization
-BASE='http://localhost:8080'
+from auth_client import BASE, owner_authorization
 def req(method,path,body=None):
     request=urllib.request.Request(BASE+path,None if body is None else json.dumps(body).encode(),{'Content-Type':'application/json','Authorization':owner_authorization()},method=method)
     try:

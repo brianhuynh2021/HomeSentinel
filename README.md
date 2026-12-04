@@ -2,11 +2,31 @@
 
 A home security portfolio demo focused on camera events, a durable .NET gateway, Apache Kafka, a .NET worker and PostgreSQL. A phone browser detects basic motion locally; other person and vehicle detections are simulated. This is not an alarm system or a theft detector.
 
+For repository-specific AI-assisted engineering guidance, architecture context, testing and benchmark practices, see [engineering workflow](docs/engineering-workflow.md) and [agent instructions](AGENTS.md).
+
 ## Start
 
-Run `docker compose up -d --build` in this directory, then open http://localhost:8080. Docker Desktop and Docker Compose are required. Stop without deleting data with `docker compose down`. View logs with `docker compose logs -f api worker gateway`.
+Start Docker Desktop and use Docker Compose v2 from this repository directory. On a fresh checkout, create the ignored `.env` file with a private signing key before starting; this Bash command requires OpenSSL and refuses to overwrite an existing `.env`:
 
-The API, worker and gateway use the same `homesentinel-app:local` image. The default stack does not start Nginx; it is enabled by the scale override or the optional observability profile. The monitoring stack is optional and adds several containers. To inspect actual resource use, run `docker stats` and `docker system df`.
+```bash
+(umask 077; set -C; printf 'AUTH_SIGNING_KEY=%s\n' "$(openssl rand -hex 32)" > .env)
+docker compose build api
+docker compose up -d --no-build
+docker compose ps
+curl --retry 15 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:8080/api/health
+```
+
+Open http://localhost:8080. The local demo owner defaults to `demo` / `local-demo-change-me`; set `HOMESENTINEL_USER` and a password of at least 12 characters in `.env` **before the first database initialization** to choose different credentials. If `.env` already exists, keep it and ensure it contains an `AUTH_SIGNING_KEY` of at least 32 bytes. Never commit or share this file. The API health check should return `"status":"ok"`; if startup fails, inspect `docker compose logs --tail=100 api worker gateway kafka`.
+
+When not using the demo, run `docker compose stop` to free its running resources; resume with `docker compose up -d` without rebuilding. `docker compose down` also removes its containers but retains named data volumes. Do not add `-v` unless you intend to delete those volumes.
+
+The API, worker and gateway use the same `homesentinel-app:local` image. Build it once through the API service before starting Compose; worker and gateway never pull an image with that local tag from a registry. The Dockerfile reuses a NuGet package cache across builds. The default stack does not start Nginx; it is enabled by the scale override or the optional observability profile. The monitoring stack is optional and adds several containers. To inspect actual resource use, run `docker stats` and `docker system df`.
+
+`topic-init` is a one-time setup container: after `docker compose up`, Docker Desktop shows it as stopped even though topic creation completed. Containers from a previously used observability profile can also remain listed as stopped. Stopped containers use no CPU or RAM; removing them does not remove named volumes. `topic-init` will be created again the next time Compose starts the stack.
+
+The app image uses the .NET 8 `jammy-chiseled-extra` runtime, which retains ICU and time zone data for application compatibility. API, worker and gateway share its image layers on disk. On an arm64 local build, the image measured 226 MB versus 322 MB with the previous Debian runtime; image sizes can change with base-image updates. This does not reduce Kafka, PostgreSQL, or Docker Desktop's own memory use. For a smaller local stack, avoid the `observability` and `scale` profiles unless you need them.
+
+Repeated builds can leave dangling images and BuildKit cache on disk. Check `docker system df` first. `docker image prune -f` removes unused dangling images; `docker image prune -af` also removes unused tagged images across **all** Docker projects, so those projects may need to pull or rebuild them later. `docker builder prune -af` removes unused build cache across all projects, including the NuGet cache, so later builds may take longer. These commands do not delete running containers or named data volumes. Do not run `docker compose down -v` to free space unless you intend to delete the demo data.
 
 Redis provides shared request quotas across API replicas. It is not used as a home-domain cache in the current pipeline.
 
@@ -14,7 +34,7 @@ Redis provides shared request quotas across API replicas. It is not used as a ho
 
 Apache Kafka runs in single-node KRaft mode with its data in the `kafka-data` volume. This is a new broker: existing Redpanda topic records and consumer offsets are not migrated.
 
-The local Kafka heap defaults to 128–512 MiB; set `KAFKA_HEAP_OPTS` to adjust it for load experiments. The broker health check runs every 30 seconds and requires three failures to report an unhealthy broker, after the startup grace period.
+The local Kafka heap defaults to 128–256 MiB; set `KAFKA_HEAP_OPTS` to raise it for load experiments if needed. This is a heap setting, not a limit on the broker's total memory. The broker health check runs every 30 seconds and requires three failures to report an unhealthy broker, after the startup grace period.
 
 Phone browser or simulator → .NET gateway (PostgreSQL outbox) → Apache Kafka → .NET worker → PostgreSQL → home dashboard. Broker acknowledgement and worker processing are separate. This demo uses at-least-once delivery with idempotent database processing, not exactly-once delivery.
 
@@ -34,7 +54,7 @@ python3 tests/journey_integration.py
 python3 tests/phone_camera_integration.py
 ```
 
-The phone camera can detect basic motion, but this feature has **no person detector, ALPR, video or image storage, polygon zone editor, background push, or identity system**. Fixed named zones and the simulator are demonstrations; the system cannot identify theft or guarantee safety. Only use synthetic data until access control, encrypted transport, media retention and a real camera integration are designed and implemented.
+The phone camera can detect basic motion, but this feature has **no person detector, ALPR, video or image storage, polygon zone editor, background push, or device-level camera identity**. Fixed named zones and the simulator are demonstrations; the system cannot identify theft or guarantee safety. Only use synthetic data until device access control, encrypted transport, media retention and a real camera integration are designed and implemented.
 
 ## PostgreSQL-backed event gateway
 
@@ -75,7 +95,8 @@ The optional Caddy proxy adds HTTPS to the existing HomeSentinel bearer login; t
    ```bash
    export PHONE_HOST='192.168.1.100' # replace with the computer's LAN IP
    export PHONE_BIND="$PHONE_HOST" # bind only to the trusted LAN interface
-   docker compose -f compose.yaml -f compose.phone.yaml up -d --build
+   docker compose build api
+   docker compose -f compose.yaml -f compose.phone.yaml up -d --no-build
    ```
 
 2. Export Caddy's root certificate to a file and transfer it securely to the phone:
@@ -107,9 +128,10 @@ Run `python3 tests/metrics_integration.py` and `python3 tests/authz_integration.
 To verify the shared quota and fail-closed Redis behavior, set a low temporary tenant limit on the scale profile, run the test, then restore the default configuration:
 
 ```bash
-API_REQUESTS_PER_MINUTE=8 docker compose -f compose.yaml -f compose.scale.yaml up -d --build --scale api=2 --scale worker=3
+docker compose build api
+API_REQUESTS_PER_MINUTE=8 docker compose -f compose.yaml -f compose.scale.yaml up -d --no-build --scale api=2 --scale worker=3
 EXPECTED_RATE_LIMIT=8 python3 tests/quota_integration.py
-docker compose -f compose.yaml -f compose.scale.yaml up -d --build --scale api=2 --scale worker=3
+docker compose -f compose.yaml -f compose.scale.yaml up -d --no-build --scale api=2 --scale worker=3
 ```
 
 The integration check creates one household, clears only the local login-quota keys, and stops/restarts the local Redis container; do not run it while another local task depends on Redis.
@@ -119,6 +141,8 @@ For a local end-to-end load probe, run `EVENTS=100 CONCURRENCY=20 python3 script
 For HTTP traffic across reads, camera events and heartbeats, use the k6 workload `scripts/http_scale.js`. It defaults to 10 API reads/s, 5 events/s and 10 heartbeats/s for 30 seconds. This is below the local edge's 30 requests/s per source limit, but exceeds the default 600 requests/minute per-tenant quota; use a token pool, increase the quota for a controlled test, or lower the rates (for example, `API_RPS=6 EVENT_RPS=1 HEARTBEAT_RPS=1`). Run with Docker from the repo root: `docker run --rm -v "$PWD:/work" -w /work -e HOMESENTINEL_URL=http://host.docker.internal:8080 grafana/k6:latest run scripts/http_scale.js`. Set `HOMESENTINEL_USER`, `HOMESENTINEL_PASSWORD`, `HOMESENTINEL_TENANT_ID`, `API_RPS`, `EVENT_RPS`, `HEARTBEAT_RPS` and `DURATION` as needed. For distributed tenant traffic, `TOKEN_POOL_FILE` can point to a mounted JSON file containing bearer tokens for provisioned test households; k6 distributes VUs across those tokens. Keep that file private and use synthetic data. The default single owner token measures one hot household, not the production tenant distribution. The script reports p95/p99 and fails if any iterations are dropped, HTTP failures reach 1%, or checks fall to 99%; raise the load only after provisioning generator capacity and adjusting per-tenant quota for the tested distribution. Camera event and heartbeat requests create persisted synthetic records.
 
 ## Local demo sign-in
+
+The browser opens a sign-in form when a protected request needs authentication. Enter the configured username and password, and optionally a Household ID. On localhost, the form pre-fills the public demo username and password; replace them if the local account was configured differently. On other hosts, enter credentials manually. The password is masked and cleared from the form after sign-in; the bearer session stays in the current tab. **Để sau** dismisses the form without repeated prompts, and **Đăng nhập** reopens it. **Đăng xuất** clears the tab session and reloads the page. The simulator also offers **Phát hiện xe giả lập** and shows the synthetic enrichment result in the latest event journey.
 
 The API now supports per-user bearer sessions backed by PostgreSQL identities. The initial owner is seeded from `HOMESENTINEL_USER` and `HOMESENTINEL_PASSWORD` on first database initialization (local defaults: `demo` / `local-demo-change-me`); passwords are stored as PBKDF2-SHA512 hashes. Sessions are HMAC-SHA256 signed and expire after 15 minutes. A private `AUTH_SIGNING_KEY` of at least 32 bytes is mandatory; every API replica must share it. Generate one with `openssl rand -hex 32` and store it in the ignored `.env` file. Atomic Redis counters enforce a shared `API_REQUESTS_PER_MINUTE` quota per tenant (default 600) and `AUTH_LOGIN_ATTEMPTS_PER_MINUTE` quotas per username and source IP (default 10 each) across API replicas. PostgreSQL stores each user's canonical authorization version; a 5-second Redis cache is updated when passwords, roles, or memberships change, invalidating their existing tokens across API replicas. If an update cannot reach Redis, stale cached authorization may persist for at most the cache TTL; protected requests fail closed during Redis/PostgreSQL verification outages. The API fails closed with HTTP 503 when Redis is unavailable; the local Compose Redis is a single node and is not highly available. The scale profile trusts forwarded client IP only behind its internal Nginx edge, and removes direct API host publishing. Replace the public local owner defaults before phone/LAN testing.
 
@@ -130,7 +154,7 @@ Start the optional monitoring and trace stack with `OTEL_EXPORTER_OTLP_ENDPOINT=
 
 The HomeSentinel dashboard shows request rate and latency by bounded route, edge throughput/connections, event consumer lag, dependency reachability, PostgreSQL connection pressure, Redis memory, processed-event counters, worker errors and gateway publish errors. Prometheus discovers every local API/worker replica, a Kafka exporter, and dedicated PostgreSQL, Redis and Nginx exporters; PostgreSQL metrics use a `pg_monitor` role. Prometheus retains seven days locally. Application metrics are process-local counters/histograms and reset on restart; dependency metrics add resource and broker state visibility, but this setup is for local inspection rather than an availability/SLO guarantee. Alert rules are visible in Prometheus but there are no outbound notifications. Exporter ports and Nginx `stub_status` are internal to the Compose network and are not exposed on host ports. Set `POSTGRES_EXPORTER_PASSWORD`, `GRAFANA_USER` and `GRAFANA_PASSWORD` before using the stack on a shared machine.
 
-API, worker and gateway write JSON console logs. HTTP 5xx, exceptions and requests taking at least one second include request ID, W3C trace ID when available, method, route template, status and duration; query strings and tenant/event IDs are omitted. Responses include `X-Request-ID` and, when available, `X-Trace-ID`. Inspect local logs with `docker compose -f compose.yaml -f compose.scale.yaml logs -f api worker gateway`. Compose rotates each container's local logs at 10 MB with three files; production deployments should ship logs to a separate searchable backend. The app does not yet export distributed spans across HTTP, Kafka and database calls.
+API, worker and gateway write JSON console logs. HTTP 5xx, exceptions and requests taking at least one second include request ID, W3C trace ID when available, method, route template, status and duration; query strings and tenant/event IDs are omitted. Responses include `X-Request-ID` and, when available, `X-Trace-ID`. Inspect local logs with `docker compose -f compose.yaml -f compose.scale.yaml logs -f api worker gateway`. Compose rotates each container's local logs at 10 MB with three files; production deployments should ship logs to a separate searchable backend.
 
 
 ## Local scale profile
@@ -138,13 +162,24 @@ API, worker and gateway write JSON console logs. HTTP 5xx, exceptions and reques
 The base Compose profile provisions `home-events` with 12 partitions (replication factor 1 for single-node local testing), allowing up to 12 active consumers in one consumer group. Try multiple stateless API replicas behind the local Nginx edge and multiple workers:
 
 ```bash
-docker compose -f compose.yaml -f compose.scale.yaml up -d --build --scale api=2 --scale worker=3
+docker compose build api
+docker compose -f compose.yaml -f compose.scale.yaml up -d --no-build --scale api=2 --scale worker=3
 ```
 
 To run the same scale experiment with Prometheus and Grafana, add `--profile observability` before `up`:
 
 ```bash
-docker compose -f compose.yaml -f compose.scale.yaml --profile observability up -d --build --scale api=2 --scale worker=3
+docker compose -f compose.yaml -f compose.scale.yaml --profile observability up -d --no-build --scale api=2 --scale worker=3
 ```
 
 The scale override removes the direct API host port and exposes the Nginx edge at `http://localhost:8080`. The edge applies a per-source-IP limit of 30 API requests/second with a burst of 60, caps each source at 40 concurrent connections, and adds basic browser security headers. Redis backs the per-tenant request and login quotas shared across API replicas; the edge limit remains local to this one Nginx instance. `REDIS_URL` is configurable for a managed Redis endpoint; production should use authenticated TLS and a highly available deployment. Each API process caps its PostgreSQL pool at 10 by default (`DB_POOL_MAX`). These are local safeguards; they are not a highly available quota service, connection pooler or substitute for an external WAF. The gateway and stateful services remain single instances. This is a concurrency experiment only. One broker with replication factor 1, one PostgreSQL primary, one Redis node, one gateway, one host and no load balancer HA cannot establish production scalability or availability. Do not scale gateway replicas: its publisher currently does not coordinate claims across replicas, so additional replicas can publish duplicates. The 100-million-user and billion-request figures in the design doc remain workload assumptions and goals, not capacity demonstrated by this repository.
+
+## Synthetic vehicle enrichment (local demo)
+
+Submit a synthetic detection through `POST /api/gateway/events` with the usual `HomeEvent` fields and `type` set to `vehicle_detected_synthetic`. Use a unique `eventId`, one of the configured camera IDs, a current `occurredAt`, `durationSeconds: 0` and `plate: null`. The gateway stores it in the outbox and the Kafka worker atomically stores the event and pending enrichment. A separate worker loop claims pending rows with `FOR UPDATE SKIP LOCKED`, invokes the asynchronous synthetic provider and persists the result. Provider calls have a five-second timeout; failed attempts are rescheduled with a short delay and become `failed` after three attempts, so one bad job does not indefinitely block later jobs. An owner or member can retry a failed job using `POST /api/vehicles/events/{eventId}/retry`; the latest synthetic event journey also offers a retry button. The operation is tenant-scoped and only changes failed jobs; viewers cannot retry. Worker metrics expose completed jobs, failed attempts and jobs that reached the retry limit. Duplicate events do not create duplicate jobs. Query `GET /api/vehicles/events/{eventId}` with a bearer token: 404 means the event is not yet visible to that tenant, `pending` means enrichment is queued or awaiting a retry, `failed` means the retry limit was reached, and `completed` includes `provider: synthetic-v1` and a `simulated-*` class. These attributes are deterministic placeholders, **not AI inference, ALPR or vehicle recognition**.
+
+Completed results are immutable and cached in Redis for at most 60 seconds using tenant-scoped hashed keys. A Redis Lua admission script limits this cache to 256 unexpired entries across tenants; when full, reads continue through PostgreSQL. Pending, failed and missing results are not cached. Completion defensively deletes the corresponding key; its admission slot may remain reserved until its original TTL expires. Cache read/write failures fall back to PostgreSQL; the API's separate authentication and quota checks still fail closed when Redis is unavailable. The entry cap assumes the cache index is not independently evicted or modified; it does not limit total Redis memory or other Redis uses. The provider currently runs inside the worker and is not a remote AI service; integrating one would require a contract, cancellation-aware client, suitable retry/dead-letter policy, credentials and data handling. A provider that ignores cancellation can continue running after the timeout; the current fake is synchronous and side-effect free.
+
+`python3 tests/vehicle_integration.py` exercises the synthetic flow and creates a household and events; use an isolated demo stack. Set `REDIS_CONTAINER` to the name of its Redis container, or `TEST_REDIS_PORT` for an isolated local Redis, to inspect cache TTL. Run the focused .NET tests and produce a coverage report with `dotnet test tests/HomeSentinel.Tests/HomeSentinel.Tests.csproj --configuration Release --collect:"XPlat Code Coverage"`; database/cache tests require `TEST_DATABASE_URL` and `TEST_REDIS_URL` for isolated PostgreSQL and Redis services and are otherwise reported as skipped. The identity integration test also requires a test-only `AUTH_SIGNING_KEY` of at least 32 bytes. CI provides these dependencies and a test key. `EVENTS=20 CONCURRENCY=4 python3 scripts/vehicle_benchmark.py` measures gateway acknowledgement and enrichment latency and briefly pauses forwarding for the authenticated tenant to measure recovery. This writes synthetic events and changes gateway state: run only against an isolated stack, and do not use it during other work. After a run on a fresh test database, `scripts/vehicle_stage_metrics.sql` provides approximate database-timestamp stage percentiles for `bench-*` events; it aggregates all matching runs in that database. A forwarding pause is not a Kafka or network failure. For an isolated Redis-only cache admission probe, set `TEST_REDIS_PORT` and run `python3 scripts/cache_benchmark.py`; it uses DB 15, creates temporary keys and requires a dedicated local instance. See the [local vehicle benchmark](docs/benchmark-vehicle-local.md) for a measured exploratory run and its limits.
+
+A separate, ephemeral [local Kubernetes demo](deploy/kubernetes/README.md) provides API/worker replicas and single-instance dependencies; it is not a production or HA deployment.

@@ -1,0 +1,40 @@
+using Npgsql;
+using Xunit;
+
+public class HomeStoreTests {
+ [DependencyFact] public async Task RulesTimelineReviewAndOfflineAlertsStayTenantScoped() {
+  var schema="home_test_"+Guid.NewGuid().ToString("N");var baseConnection=Environment.GetEnvironmentVariable("TEST_DATABASE_URL")!;
+  await using var admin=new NpgsqlConnection(baseConnection);await admin.OpenAsync();
+  await using(var create=new NpgsqlCommand($"CREATE SCHEMA {schema}",admin))await create.ExecuteNonQueryAsync();
+  try {
+   var connection=new NpgsqlConnectionStringBuilder(baseConnection){SearchPath=schema}.ConnectionString;
+   var db=new Database(new Settings(connection,"unused"));var home=new HomeSecurity(db);
+   await db.Initialize();await home.Initialize();await home.ProvisionTenant("second-home");
+   var rule=new HomeRule(true,true,true,true,23,5,30,false);await home.UpdateRule("local-demo",rule);
+   var when=new DateTimeOffset(2026,1,1,1,0,0,TimeSpan.FromHours(7));
+   HomeEvent Person(string id,int duration)=>new(id,"front","person_near_vehicle",when,duration,null,"local-demo");
+   await home.Process(Person("below-threshold",29));
+   Assert.Empty((await home.Snapshot("local-demo")).Alerts);
+   await home.Process(Person("first",30));await home.Process(Person("same-bucket",60));await home.Process(Person("first",30));
+   var snapshot=await home.Snapshot("local-demo");Assert.Equal(rule,snapshot.Rule);Assert.Single(snapshot.Alerts);
+   Assert.Equal(3,snapshot.Incidents.Count);
+   Assert.Empty((await home.Snapshot("second-home")).Alerts);
+   Assert.False(await home.Review("second-home",snapshot.Alerts[0].Id,"reviewed"));
+   Assert.True(await home.Review("local-demo",snapshot.Alerts[0].Id,"reviewed"));
+   Assert.Equal("reviewed",Assert.Single((await home.Snapshot("local-demo")).Alerts).Status);
+   for(var i=0;i<22;i++)await home.Process(new HomeEvent($"motion-{i:D2}","gate","motion_detected",when.AddMinutes(i+1),0,null,"local-demo"));
+   var first=await home.Incidents("local-demo","gate","motion_detected",null,null);
+   Assert.Equal(20,first.Items.Count);Assert.NotNull(first.NextAt);Assert.NotNull(first.NextId);
+   var next=await home.Incidents("local-demo","gate","motion_detected",first.NextAt,first.NextId);
+   Assert.Equal(2,next.Items.Count);Assert.Null(next.NextAt);Assert.Empty(first.Items.Select(x=>x.EventId).Intersect(next.Items.Select(x=>x.EventId)));
+   Assert.Empty((await home.Incidents("second-home",null,null,null,null)).Items);
+   await using(var c=new NpgsqlConnection(connection)){await c.OpenAsync();await using var update=new NpgsqlCommand("UPDATE tenant_home_cameras SET last_seen=now()-interval '6 minutes' WHERE tenant_id='local-demo' AND camera_id='front'",c);await update.ExecuteNonQueryAsync();}
+   await home.CheckOffline();await home.CheckOffline();
+   var offline=(await home.Snapshot("local-demo")).Alerts.Where(x=>x.Title=="Camera mất kết nối").ToList();Assert.Single(offline);
+   Assert.Empty((await home.Snapshot("second-home")).Alerts);
+   var invalid=new HomeEvent("missing-camera","does-not-exist","heartbeat",when,0,null,"local-demo");
+   await Assert.ThrowsAsync<PostgresException>(()=>home.Process(invalid));
+   Assert.Null(await db.EventStatus("local-demo",invalid.EventId));
+  } finally {await using var drop=new NpgsqlCommand($"DROP SCHEMA {schema} CASCADE",admin);await drop.ExecuteNonQueryAsync();}
+ }
+}

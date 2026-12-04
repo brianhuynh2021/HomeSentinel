@@ -11,7 +11,7 @@ using OpenTelemetry.Trace;
 static class Observability {
  static readonly ActivitySource EventActivities = new("HomeSentinel.Events", "1.0.0");
  public static ActivitySource Events => EventActivities;
- static long requests, requestErrors, requestDurationTicks, processed, duplicates, workerErrors, invalid, published, publishErrors, rateLimited, quotaUnavailable, authVersionUnavailable;
+ static long requests, requestErrors, requestDurationTicks, processed, duplicates, workerErrors, invalid, published, publishErrors, rateLimited, quotaUnavailable, authVersionUnavailable, enrichmentCompleted, enrichmentAttemptsFailed, enrichmentFailed;
  static readonly double[] durationBounds=[.005,.01,.025,.05,.1,.25,.5,1,2.5,5,10];
  static readonly long[] durationBuckets=new long[durationBounds.Length+1];
  static readonly ConcurrentDictionary<(string Method,string Route,int Status),long> routeRequests=new();
@@ -28,6 +28,8 @@ static class Observability {
  public static void RateLimited() => Interlocked.Increment(ref rateLimited);
  public static void QuotaUnavailable() => Interlocked.Increment(ref quotaUnavailable);
  public static void AuthVersionUnavailable() => Interlocked.Increment(ref authVersionUnavailable);
+ public static void EnrichmentCompleted() => Interlocked.Increment(ref enrichmentCompleted);
+ public static void EnrichmentAttemptFailed(bool terminal) { Interlocked.Increment(ref enrichmentAttemptsFailed); if(terminal)Interlocked.Increment(ref enrichmentFailed); }
  public static string Render() {
   var b=new StringBuilder();
   void Counter(string name, string help, long value) { b.Append("# HELP ").Append(name).Append(' ').Append(help).Append('\n').Append("# TYPE ").Append(name).Append(" counter\n").Append(name).Append(' ').Append(value.ToString(CultureInfo.InvariantCulture)).Append('\n'); }
@@ -39,6 +41,9 @@ static class Observability {
   b.Append("# HELP homesentinel_http_duration_seconds_total Cumulative HTTP request duration in seconds.\n# TYPE homesentinel_http_duration_seconds_total counter\nhomesentinel_http_duration_seconds_total ").Append((Interlocked.Read(ref requestDurationTicks)/(double)Stopwatch.Frequency).ToString("R",CultureInfo.InvariantCulture)).Append('\n');
   b.Append("# HELP homesentinel_http_request_duration_seconds HTTP request duration histogram.").Append('\n').Append("# TYPE homesentinel_http_request_duration_seconds histogram").Append('\n');
   long cumulative=0; for(var i=0;i<durationBounds.Length;i++){cumulative+=Interlocked.Read(ref durationBuckets[i]);b.Append("homesentinel_http_request_duration_seconds_bucket{le=\"").Append(durationBounds[i].ToString("R",CultureInfo.InvariantCulture)).Append("\"} ").Append(cumulative).Append('\n');} cumulative+=Interlocked.Read(ref durationBuckets[^1]); b.Append("homesentinel_http_request_duration_seconds_bucket{le=\"+Inf\"} ").Append(cumulative).Append('\n').Append("homesentinel_http_request_duration_seconds_count ").Append(Interlocked.Read(ref requests)).Append('\n').Append("homesentinel_http_request_duration_seconds_sum ").Append((Interlocked.Read(ref requestDurationTicks)/(double)Stopwatch.Frequency).ToString("R",CultureInfo.InvariantCulture)).Append('\n');
+  Counter("homesentinel_vehicle_enrichment_completed_total", "Synthetic enrichment jobs completed by this worker.", Interlocked.Read(ref enrichmentCompleted));
+  Counter("homesentinel_vehicle_enrichment_attempt_failures_total", "Failed synthetic enrichment attempts by this worker.", Interlocked.Read(ref enrichmentAttemptsFailed));
+  Counter("homesentinel_vehicle_enrichment_failed_total", "Synthetic enrichment jobs reaching the retry limit by this worker.", Interlocked.Read(ref enrichmentFailed));
   Counter("homesentinel_events_processed_total", "Events committed by this worker.", Interlocked.Read(ref processed));
   Counter("homesentinel_events_duplicate_total", "Events already committed when redelivered.", Interlocked.Read(ref duplicates));
   Counter("homesentinel_worker_errors_total", "Worker processing failures.", Interlocked.Read(ref workerErrors));

@@ -20,11 +20,13 @@ builder.Services.AddSingleton<Database>();
 builder.Services.AddSingleton<IdentityStore>();
 builder.Services.AddSingleton<Producer>();
 builder.Services.AddSingleton<HomeSecurity>();
+builder.Services.AddSingleton<VehicleEnrichmentStore>();
+builder.Services.AddSingleton<IVehicleEnricher, SyntheticVehicleEnricher>();
 var redisOptions=ConfigurationOptions.Parse(Environment.GetEnvironmentVariable("REDIS_URL")??"localhost:6379");redisOptions.AbortOnConnectFail=false;redisOptions.ConnectTimeout=3000;redisOptions.SyncTimeout=3000;redisOptions.AsyncTimeout=3000;
 builder.Services.AddSingleton<IConnectionMultiplexer>(_=>ConnectionMultiplexer.Connect(redisOptions));
 builder.Services.AddSingleton<DistributedQuota>();
 builder.Services.AddHttpClient("gateway", client => { client.BaseAddress = new Uri(Environment.GetEnvironmentVariable("GATEWAY_URL") ?? "http://localhost:8081"); client.Timeout = TimeSpan.FromSeconds(8); });
-if (args.Contains("--worker")) builder.Services.AddHostedService<HomeWorker>();
+if (args.Contains("--worker")) { builder.Services.AddHostedService<HomeWorker>(); builder.Services.AddHostedService<VehicleEnrichmentWorker>(); }
 var app = builder.Build();
 Observability.Configure(app);
 app.Use(async (context,next) => {
@@ -75,7 +77,7 @@ await identities.Initialize();
 if (!args.Contains("--worker")) {
  app.UseDefaultFiles(); app.UseStaticFiles();
  app.MapIdentity();
- app.MapHomeSecurity(); app.MapGatewayProxy();
+ app.MapHomeSecurity(); app.MapGatewayProxy(); app.MapVehicleEnrichment();
  app.MapGet("/api/health", async (Database db,IConnectionMultiplexer redis) => {
   try { await using var c = await db.Open(); } catch { return Results.Json(new {status="degraded",database="unavailable",quotaStore="unknown"},statusCode:503); }
   try { await redis.GetDatabase().PingAsync(); } catch { return Results.Json(new {status="degraded",database="connected",quotaStore="unavailable"},statusCode:503); }

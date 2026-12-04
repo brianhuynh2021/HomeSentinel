@@ -41,7 +41,7 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
       KAFKA_LOG_DIRS: /var/lib/kafka/data
-      KAFKA_HEAP_OPTS: ${KAFKA_HEAP_OPTS:--Xms128m -Xmx512m}
+      KAFKA_HEAP_OPTS: ${KAFKA_HEAP_OPTS:--Xms128m -Xmx256m}
     volumes: ["kafka-data:/var/lib/kafka/data"]
     logging: *logging-defaults
     healthcheck:
@@ -62,7 +62,7 @@ services:
       kafka: {condition: service_healthy}
   gateway:
     image: homesentinel-app:local
-    build: .
+    pull_policy: never
     command: ["--gateway"]
     logging: *logging-defaults
     environment:
@@ -108,7 +108,7 @@ services:
     depends_on: [api]
   worker:
     image: homesentinel-app:local
-    build: .
+    pull_policy: never
     command: ["--worker"]
     logging: *logging-defaults
     ports: ["127.0.0.1:8082:8080"]

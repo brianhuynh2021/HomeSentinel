@@ -6,11 +6,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 parser=argparse.ArgumentParser(description='Serve HomeSentinel on a private LAN using a locally trusted CA.')
 parser.add_argument('--host', required=True, help='Private LAN address of this machine (or 127.0.0.1 for testing)')
 parser.add_argument('--port', type=int, default=8443)
+parser.add_argument('--upstream-port', type=int, default=8080, help='Loopback API port (default: 8080)')
 parser.add_argument('--state-dir', type=pathlib.Path, default=pathlib.Path(__file__).resolve().parent.parent / '.phone-dev', help='Private certificate storage directory')
 args=parser.parse_args()
 ip=ipaddress.ip_address(args.host)
-if ip.version != 4 or not (ip.is_private or ip.is_loopback) or not 1024 <= args.port <= 65535:
-    parser.error('Use a private or loopback IPv4 address and a port between 1024 and 65535.')
+if ip.version != 4 or not (ip.is_private or ip.is_loopback) or not 1024 <= args.port <= 65535 or not 1 <= args.upstream_port <= 65535:
+    parser.error('Use a private or loopback IPv4 address, a listening port between 1024 and 65535, and a valid upstream port.')
 folder=args.state_dir / ip.compressed.replace(':','_')
 folder.mkdir(mode=0o700,parents=True,exist_ok=True);os.chmod(folder,0o700)
 ca,ca_key,cert,key=(folder/x for x in ('root.crt','root.key','server.crt','server.key'))
@@ -29,7 +30,7 @@ class Proxy(BaseHTTPRequestHandler):
             size=int(self.headers.get('Content-Length','0'))
             if size<0 or size>1_000_000: raise ValueError('request too large')
             body=self.rfile.read(size) if size else None
-            upstream=http.client.HTTPConnection('127.0.0.1',8080,timeout=15)
+            upstream=http.client.HTTPConnection('127.0.0.1',args.upstream_port,timeout=15)
             blocked={'host','connection','transfer-encoding','content-length'}
             headers={k:v for k,v in self.headers.items() if k.lower() not in blocked}
             headers['Host']=f'{args.host}:{args.port}'

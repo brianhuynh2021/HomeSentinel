@@ -25,6 +25,12 @@ def owner_authorization():
 
 def clear_login_quotas():
     """Isolate local auth integration tests from prior attempts; only login quota keys are removed."""
-    keys=subprocess.run(['docker','compose','exec','-T','redis','redis-cli','--scan','--pattern','homesentinel:quota:v1:login-*'],check=True,capture_output=True,text=True).stdout.splitlines()
+    port=os.environ.get('TEST_REDIS_PORT')
+    if port:
+        if not port.isdecimal() or not 1024<=int(port)<=65535: raise ValueError('Invalid isolated Redis port')
+        command=['redis-cli','-h','127.0.0.1','-p',port]
+    else:
+        command=['docker','compose','exec','-T','redis','redis-cli']
+    keys=subprocess.run(command+['--scan','--pattern','homesentinel:quota:v1:login-*'],check=True,capture_output=True,text=True).stdout.splitlines()
     if keys:
-        subprocess.run(['docker','compose','exec','-T','redis','redis-cli','DEL',*keys],check=True,stdout=subprocess.DEVNULL)
+        subprocess.run(command+['DEL',*keys],check=True,stdout=subprocess.DEVNULL)

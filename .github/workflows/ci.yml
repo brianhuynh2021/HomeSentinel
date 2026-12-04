@@ -5,15 +5,59 @@ on:
   workflow_dispatch:
 
 jobs:
+  unit:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U test -d test"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      TEST_DATABASE_URL: Host=localhost;Port=5432;Database=test;Username=test;Password=test
+      TEST_REDIS_URL: localhost:6379
+      AUTH_SIGNING_KEY: ci-only-signing-key-not-for-production-123456789
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Run unit tests with coverage
+        run: dotnet test tests/HomeSentinel.Tests/HomeSentinel.Tests.csproj --configuration Release --collect:"XPlat Code Coverage" --results-directory TestResults
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: dotnet-coverage
+          path: TestResults/**/coverage.cobertura.xml
+          if-no-files-found: error
   integration:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      AUTH_SIGNING_KEY: ci-only-signing-key-not-for-production-123456789
     steps:
       - uses: actions/checkout@v4
       - name: Verify PWA shell routing
         run: node tests/pwa_shell_test.js
-      - name: Build and start demo
-        run: docker compose up -d --build
+      - name: Verify sign-in interaction
+        run: node tests/ui_auth_test.js
+      - name: Verify event journey interaction
+        run: node tests/ui_journey_test.js
+      - name: Build shared app image
+        run: docker compose build api
+      - name: Start demo
+        run: docker compose up -d --no-build
       - name: Wait for API
         run: |
           for i in $(seq 1 60); do
@@ -28,6 +72,8 @@ jobs:
           python3 tests/home_integration.py
           python3 tests/journey_integration.py
           python3 tests/phone_camera_integration.py
+          python3 tests/vehicle_integration.py
+          python3 tests/authz_integration.py
           python3 tests/metrics_integration.py
           python3 tests/phone_https_integration.py
       - name: Show logs on failure

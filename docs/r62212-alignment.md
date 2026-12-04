@@ -8,21 +8,21 @@ Reference: [Backend Software Engineer, R62212](https://motorolasolutions.wd5.myw
 | --- | --- | --- |
 | C#/.NET backend services | ASP.NET Core API, gateway and background worker; all use the same application image with different process roles. | The roles are not separately versioned or deployed microservices. |
 | Real-time event ingestion and messaging | Gateway publishes camera events to Apache Kafka; worker processes events into PostgreSQL. Duplicate delivery is handled with event IDs. | Local, single-broker setup; no evidence of production throughput or high availability. |
-| Relational storage and Redis | PostgreSQL stores identities and home-domain data; Redis backs request quotas and a short-lived authorization-version cache. | No Redis cache for vehicle data or demonstrated distributed-cache design. |
-| Docker and Kubernetes | Docker Compose runs the local services and supports multiple API/worker replicas. | No Kubernetes manifests or demonstrated Kubernetes deployment. |
-| Vehicle intelligence and AI integration | The simulator emits vehicle-related events. | No real ALPR, vehicle recognition, AI enrichment service, or vehicle analytics pipeline. |
-| Automated testing and CI | Python integration checks and a PWA shell check run in GitHub Actions. | No dedicated .NET unit test suite or measured unit test coverage. Some integration checks are not included in CI. |
+| Relational storage and Redis | PostgreSQL stores identities and home-domain data; Redis backs request quotas and a short-lived authorization-version cache. | Synthetic vehicle enrichment results use a 256-entry, 60-second Redis cache with PostgreSQL fallback; the index assumes no independent eviction, and total Redis memory remains unbounded by the application. |
+| Docker and Kubernetes | Docker Compose runs the local services and supports multiple API/worker replicas. | A temporary local kind control-plane reached Ready, but loading application images was stopped because free disk fell to 1.7 GiB and swap reached about 7 GiB. All 13 rendered resources passed strict Kubernetes 1.32 schema validation; application rollout and recovery remain unverified. |
+| Vehicle intelligence and AI integration | The existing simulator emits vehicle-related events; a synthetic detection event now has asynchronous deterministic enrichment and a tenant-scoped query API. | No real ALPR, vehicle recognition, external AI provider, or production vehicle analytics. |
+| Automated testing and CI | Python integration checks, PWA and UI interaction checks, and .NET tests with coverage collection are configured in GitHub Actions. | An isolated local run of the .NET suite reported 46.07% overall instrumented line coverage; this is not high coverage. Some integration checks are not included in CI. |
 | Cloud-native operations | Local metrics, dashboards, logs and optional tracing are configured. | No cloud deployment, multi-zone failover, or demonstrated availability target. |
 
 ## Gateway storage decision
 
 The gateway now stores its outbox in PostgreSQL. It accepts events only after the database commits them and retries publication when Kafka is unavailable. PostgreSQL availability is required to accept new events. The previous SQLite volume is preserved but is not automatically migrated. The gateway remains a single publisher: concurrent replicas are not yet coordinated. The job posting does not disclose Motorola's internal architecture, so this design demonstrates the listed technologies rather than claiming to duplicate its platform.
 
-## Suggested implementation order
+## Remaining verification and work
 
-1. Define a synthetic vehicle-detection event contract and build a documented ingestion-to-query flow, keeping simulated data clearly labelled.
-2. Add focused .NET unit tests and coverage reporting to CI for validation, event rules and duplicate handling; retain integration tests for broker/database behavior.
-3. Provide a reproducible local Kubernetes deployment for stateless API and worker replicas, with readiness, configuration and external stateful dependencies. Test it on a local cluster before claiming Kubernetes experience.
-4. Add an asynchronous enrichment interface and a deterministic fake provider for testing. Integrate an actual AI provider only when its contract, credentials and data handling are defined; do not present the fake as ALPR.
-5. Demonstrate a bounded Redis caching use case with expiry, invalidation and failure behavior, backed by tests and measurements.
-6. Measure throughput and recovery using representative synthetic workloads; document the environment, bottlenecks and limitations. Cloud and multi-zone claims require deployments and failure tests in those environments.
+- The synthetic end-to-end test passed against isolated native Kafka/PostgreSQL/Redis; the store integration tests separately covered concurrent claims, tenant isolation, cache TTL and fallback. Repeat these checks on the Kubernetes stack when available.
+- A temporary kind control-plane reached Ready on 2026-12-03, but the image load was cancelled under disk and swap pressure; the cluster was removed and Compose restored. When sufficient disk and memory are available, run the [local Kubernetes demo](../deploy/kubernetes/README.md) and verify rollout, routing, replica replacement and event processing.
+- The [local vehicle benchmark](benchmark-vehicle-local.md) records a small synthetic event workload and a forwarding-pause recovery probe. A separate single native broker stop/restart test also observed recovery. Neither establishes a bottleneck, HA or production capacity; repeat with representative workloads and failures.
+- Extend meaningful test coverage, evaluate a real AI integration only when its contract and data handling are defined, and verify cloud/HA requirements in the relevant environment before making claims.
+
+The project cannot establish an applicant's degree, professional experience, cloud experience, spoken English or collaboration history.

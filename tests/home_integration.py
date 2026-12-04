@@ -2,8 +2,7 @@
 """Verify event ingestion, schedule, threshold, deduplication and alert review."""
 import json, time, urllib.request, urllib.error, uuid
 from datetime import datetime, timezone, timedelta
-from auth_client import owner_authorization
-BASE='http://localhost:8080'
+from auth_client import BASE, owner_authorization
 def request(method,path,body=None):
     req=urllib.request.Request(BASE+path,None if body is None else json.dumps(body).encode(),{'Content-Type':'application/json','Authorization':owner_authorization()},method=method)
     try:
