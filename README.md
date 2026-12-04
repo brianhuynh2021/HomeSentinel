@@ -32,7 +32,7 @@ Redis provides shared request quotas, a short-lived authorization-version cache 
 
 ## Architecture
 
-See the [current architecture and event-flow diagrams](docs/architecture.md) for the implemented components, trust boundaries and acknowledgement sequence. The [large-scale system design](docs/system-design-100m.md) describes a proposed architecture rather than deployed behavior.
+See the [current architecture and detailed flow diagrams](docs/architecture.md) for implemented components, trust boundaries, sign-in and quota, outbox publishing, worker processing, synthetic enrichment, phone-camera events and acknowledgement states. The [large-scale system design](docs/system-design-100m.md) describes a proposed architecture rather than deployed behavior.
 
 Apache Kafka runs in single-node KRaft mode with its data in the `kafka-data` volume. This is a new broker: existing Redpanda topic records and consumer offsets are not migrated.
 
