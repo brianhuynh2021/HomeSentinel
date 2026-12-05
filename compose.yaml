@@ -3,9 +3,25 @@ x-logging-defaults: &logging-defaults
   options:
     max-size: "10m"
     max-file: "3"
+x-app-environment: &app-env
+  DATABASE_URL: Host=postgres;Port=5432;Database=${POSTGRES_DB:-homesentinel};Username=${POSTGRES_USER:-homesentinel};Password=${POSTGRES_PASSWORD:-homesentinel}
+  DB_POOL_MAX: ${DB_POOL_MAX:-10}
+  KAFKA_BOOTSTRAP: kafka:9092
+  REDIS_URL: ${REDIS_URL:-redis:6379}
+  GATEWAY_URL: http://gateway:8080
+  HOMESENTINEL_USER: ${HOMESENTINEL_USER:-demo}
+  HOMESENTINEL_PASSWORD: ${HOMESENTINEL_PASSWORD:-local-demo-change-me}
+  AUTH_SIGNING_KEY: ${AUTH_SIGNING_KEY:?Set a private AUTH_SIGNING_KEY in .env}
+  ALLOW_DEMO_BASIC_AUTH: ${ALLOW_DEMO_BASIC_AUTH:-false}
+  OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+  OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-1}
+  API_REQUESTS_PER_MINUTE: ${API_REQUESTS_PER_MINUTE:-600}
+  AUTH_LOGIN_ATTEMPTS_PER_MINUTE: ${AUTH_LOGIN_ATTEMPTS_PER_MINUTE:-10}
+  ASPNETCORE_URLS: http://+:8080
 services:
   postgres:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-homesentinel}
       POSTGRES_USER: ${POSTGRES_USER:-homesentinel}
@@ -19,6 +35,7 @@ services:
       retries: 20
   redis:
     image: redis:7-alpine
+    restart: unless-stopped
     logging: *logging-defaults
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
@@ -27,6 +44,7 @@ services:
       retries: 20
   kafka:
     image: apache/kafka:4.1.2
+    restart: unless-stopped
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
@@ -62,6 +80,7 @@ services:
       kafka: {condition: service_healthy}
   gateway:
     image: homesentinel-app:local
+    restart: unless-stopped
     pull_policy: never
     command: ["--gateway"]
     logging: *logging-defaults
@@ -76,22 +95,17 @@ services:
       postgres: {condition: service_healthy}
   api:
     image: homesentinel-app:local
+    restart: unless-stopped
     build: .
-    environment: &app-env
-      DATABASE_URL: Host=postgres;Port=5432;Database=${POSTGRES_DB:-homesentinel};Username=${POSTGRES_USER:-homesentinel};Password=${POSTGRES_PASSWORD:-homesentinel}
-      DB_POOL_MAX: ${DB_POOL_MAX:-10}
-      KAFKA_BOOTSTRAP: kafka:9092
-      REDIS_URL: ${REDIS_URL:-redis:6379}
-      GATEWAY_URL: http://gateway:8080
-      HOMESENTINEL_USER: ${HOMESENTINEL_USER:-demo}
-      HOMESENTINEL_PASSWORD: ${HOMESENTINEL_PASSWORD:-local-demo-change-me}
-      AUTH_SIGNING_KEY: ${AUTH_SIGNING_KEY:?Set a private AUTH_SIGNING_KEY in .env}
-      ALLOW_DEMO_BASIC_AUTH: ${ALLOW_DEMO_BASIC_AUTH:-false}
-      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
-      OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-1}
-      API_REQUESTS_PER_MINUTE: ${API_REQUESTS_PER_MINUTE:-600}
-      AUTH_LOGIN_ATTEMPTS_PER_MINUTE: ${AUTH_LOGIN_ATTEMPTS_PER_MINUTE:-10}
-      ASPNETCORE_URLS: http://+:8080
+    environment:
+      <<: *app-env
+      GUARD_SMTP_HOST: ${GUARD_SMTP_HOST:-}
+      GUARD_SMTP_PORT: ${GUARD_SMTP_PORT:-587}
+      GUARD_SMTP_USER: ${GUARD_SMTP_USER:-}
+      GUARD_SMTP_PASSWORD: ${GUARD_SMTP_PASSWORD:-}
+      GUARD_SMTP_FROM: ${GUARD_SMTP_FROM:-}
+      GUARD_DEFAULT_RECIPIENT: ${GUARD_DEFAULT_RECIPIENT:-}
+      GUARD_DEVICE_TOKEN: ${GUARD_DEVICE_TOKEN:-}
     logging: *logging-defaults
     ports: ["127.0.0.1:8080:8080"]
     depends_on:
@@ -108,6 +122,7 @@ services:
     depends_on: [api]
   worker:
     image: homesentinel-app:local
+    restart: unless-stopped
     pull_policy: never
     command: ["--worker"]
     logging: *logging-defaults

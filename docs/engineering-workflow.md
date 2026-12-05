@@ -8,6 +8,8 @@ The [current architecture diagrams](architecture.md) show the deployed component
 
 - Read the [README](../README.md) and relevant code and tests. Identify current behavior, inputs, outputs, failures, and limitations. Reference paths and functions when explaining findings.
 - Distinguish simulated events, browser-based motion detection, and real video ingestion. There is currently no RTSP connection service or video storage; a heartbeat does not prove a camera is streaming video.
+- The optional laptop guard in `wwwroot/guard.js` sends a bounded JPEG directly to the authenticated API for SMTP delivery. Its recipient is stored per tenant; SMTP credentials stay in server environment variables. Browser visibility, power, network and SMTP availability limit its reliability.
+- The standalone macOS companion in `mac-guard/` uses AVFoundation and turns off the display after its first camera frame; macOS must require a password immediately. It sends Gmail alerts directly over TLS with the App Password in Keychain, so it does not depend on the portal, API, or Docker. Its optional local-time schedule keeps the Mac awake while waiting, then starts and stops capture at the selected times while the app runs. Verify camera capture and email on the target locked Mac before treating the mode as available. Intentional stop sends no alert. The installer DMG contains no credentials.
 - Identify tenant boundaries, security, data, and external dependencies before proposing changes.
 
 ### Current system map

@@ -20,6 +20,8 @@ builder.Services.AddSingleton<Database>();
 builder.Services.AddSingleton<IdentityStore>();
 builder.Services.AddSingleton<Producer>();
 builder.Services.AddSingleton<HomeSecurity>();
+builder.Services.AddSingleton<GuardSettings>();
+builder.Services.AddSingleton<GuardMailer>();
 builder.Services.AddSingleton<VehicleEnrichmentStore>();
 builder.Services.AddSingleton<IVehicleEnricher, SyntheticVehicleEnricher>();
 var redisOptions=ConfigurationOptions.Parse(Environment.GetEnvironmentVariable("REDIS_URL")??"localhost:6379");redisOptions.AbortOnConnectFail=false;redisOptions.ConnectTimeout=3000;redisOptions.SyncTimeout=3000;redisOptions.AsyncTimeout=3000;
@@ -43,7 +45,7 @@ var allowBasic=bool.TryParse(Environment.GetEnvironmentVariable("ALLOW_DEMO_BASI
 var identities=app.Services.GetRequiredService<IdentityStore>();
 var distributedQuota=app.Services.GetRequiredService<DistributedQuota>();
 app.Use(async (context,next) => {
- if (!context.Request.Path.StartsWithSegments("/api") || context.Request.Path=="/api/health" || context.Request.Path=="/api/auth/login") { await next(); return; }
+ if (!context.Request.Path.StartsWithSegments("/api") || context.Request.Path=="/api/health" || context.Request.Path=="/api/auth/login" || context.Request.Path=="/api/guard/device/status" || context.Request.Path=="/api/guard/device/photo") { await next(); return; }
  var header=context.Request.Headers.Authorization.ToString();ClaimsPrincipal? principal=null;
  if(allowBasic && header.StartsWith("Basic ",StringComparison.Ordinal)) try {
   var pair=System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(header[6..])).Split(':',2);
@@ -74,10 +76,11 @@ app.Use(async (context,next) => {
 await app.Services.GetRequiredService<Database>().Initialize();
 await app.Services.GetRequiredService<HomeSecurity>().Initialize();
 await identities.Initialize();
+await app.Services.GetRequiredService<GuardSettings>().Initialize();
 if (!args.Contains("--worker")) {
  app.UseDefaultFiles(); app.UseStaticFiles();
  app.MapIdentity();
- app.MapHomeSecurity(); app.MapGatewayProxy(); app.MapVehicleEnrichment();
+ app.MapHomeSecurity(); app.MapGatewayProxy(); app.MapVehicleEnrichment(); app.MapGuardCamera();
  app.MapGet("/api/health", async (Database db,IConnectionMultiplexer redis) => {
   try { await using var c = await db.Open(); } catch { return Results.Json(new {status="degraded",database="unavailable",quotaStore="unknown"},statusCode:503); }
   try { await redis.GetDatabase().PingAsync(); } catch { return Results.Json(new {status="degraded",database="connected",quotaStore="unavailable"},statusCode:503); }

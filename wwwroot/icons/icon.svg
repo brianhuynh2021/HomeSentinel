@@ -1,1 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="42" fill="#102b30"/><path d="M29 91 96 36l67 55v65H29z" fill="#c7f2ba"/><rect x="51" y="96" width="70" height="45" rx="11" fill="#103b31"/><path d="M123 108 147 96v45l-24-12z" fill="#103b31"/><circle cx="85" cy="118" r="12" fill="#c7f2ba"/><circle cx="85" cy="118" r="6" fill="#103b31"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="HomeSentinel">
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1d5654"/>
+      <stop offset="0.54" stop-color="#123d40"/>
+      <stop offset="1" stop-color="#0b2730"/>
+    </linearGradient>
+    <linearGradient id="home" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e0ffc6"/>
+      <stop offset="1" stop-color="#a5eeb5"/>
+    </linearGradient>
+  </defs>
+  <rect x="24" y="24" width="976" height="976" rx="225" fill="url(#background)"/>
+  <rect x="39" y="39" width="946" height="946" rx="211" fill="none" stroke="#9ae3b9" stroke-opacity="0.22" stroke-width="13"/>
+  <path d="M512 203 824 467v303c0 39-32 71-71 71H271c-39 0-71-32-71-71V467L512 203Z" fill="url(#home)"/>
+  <path d="M512 288 755 494v270H269V494L512 288Z" fill="#174349"/>
+  <path d="M375 513h220c31 0 56 25 56 56v112c0 31-25 56-56 56H375c-31 0-56-25-56-56V569c0-31 25-56 56-56Z" fill="url(#home)"/>
+  <path d="m643 569 78-47c20-12 45 2 45 26v160c0 24-25 38-45 26l-78-47V569Z" fill="url(#home)"/>
+  <circle cx="484" cy="625" r="79" fill="#174349"/>
+  <circle cx="484" cy="625" r="48" fill="#5cd6bd"/>
+  <circle cx="467" cy="608" r="14" fill="#e3fff3"/>
+</svg>

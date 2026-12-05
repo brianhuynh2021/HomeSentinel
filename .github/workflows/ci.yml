@@ -50,6 +50,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Verify PWA shell routing
         run: node tests/pwa_shell_test.js
+      - name: Verify synthetic guard flow
+        run: node tests/guard_camera_test.js
       - name: Verify sign-in interaction
         run: node tests/ui_auth_test.js
       - name: Verify event journey interaction

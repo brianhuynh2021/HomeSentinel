@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>local.homesentinel.guard</string>
+<key>CFBundleName</key><string>HomeSentinel Guard</string>
+<key>CFBundleExecutable</key><string>HomeSentinelGuard</string>
+<key>CFBundleIconFile</key><string>HomeSentinel.icns</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>NSCameraUsageDescription</key><string>Canh phòng bằng webcam khi Mac đang khóa và gửi ảnh cảnh báo đến email đã cấu hình.</string>
+</dict></plist>

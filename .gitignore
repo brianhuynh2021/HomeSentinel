@@ -8,6 +8,8 @@ phone-demo-root.crt
 .phone-dev/
 
 .ua/
+.guard-build/
+dist/
 __pycache__/
 .env
 .env.*

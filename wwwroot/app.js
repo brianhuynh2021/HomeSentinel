@@ -180,6 +180,7 @@ function stopPhoneCamera(reason='Camera đã dừng.') {
 }
 async function startPhoneCamera(scheduleProbe=false){
   if(cameraStarting || phoneStream)return false;
+  window.disarmGuard?.();
   cameraStarting=true;const generation=cameraGeneration;
   const button=$('#phone-start');button.disabled=true;
   try {
@@ -244,6 +245,11 @@ for(const id of ['#phone-schedule-start','#phone-schedule-end'])$(id).addEventLi
   checkPhoneSchedule();
 });
 $('#phone-stop').onclick=()=>{disablePhoneSchedule();stopPhoneCamera();};
+$('#phone-demo').addEventListener('toggle',event=>{
+  if(!event.currentTarget.open && (phoneStream || cameraStarting || scheduleEnabled)) {
+    disablePhoneSchedule();stopPhoneCamera('Đã dừng khi đóng chế độ ghi sự kiện demo.');
+  }
+});
 document.addEventListener('visibilitychange',()=>{if(document.hidden && (phoneStream || cameraStarting))stopPhoneCamera('Camera đã dừng vì trang không còn hiển thị.');else if(!document.hidden)checkPhoneSchedule();});
 document.querySelectorAll('.nav').forEach(button=>button.addEventListener('click',()=>{if(button.dataset.view!=='home' && (phoneStream || cameraStarting))stopPhoneCamera('Camera đã dừng khi rời màn hình giám sát.');else if(button.dataset.view==='home')checkPhoneSchedule();}));
 
