@@ -112,6 +112,9 @@ final class HomeSentinelGuard: NSObject, NSApplicationDelegate, NSWindowDelegate
     private var currentState = "Chưa bật canh phòng"
     private var healthTimer: Timer?
     private var alarmTimer: Timer?
+    private var alarmSound: NSSound?
+    private var alarmReason: String?
+    private var personAlarmStarted = Date.distantPast
     private var keepAwake: Process?
     private var armSignal: DispatchSourceSignal?
     private var isStarting = false
@@ -866,7 +869,12 @@ final class HomeSentinelGuard: NSObject, NSApplicationDelegate, NSWindowDelegate
         if shouldSendZone && !shouldAlert { lastZoneAlert = now }
         stateLock.unlock()
         if shouldLock { DispatchQueue.main.async { self.lockMac() } }
-        if shouldAlert { DispatchQueue.main.async { self.sendAlert(reason: "person", photo: jpeg) } }
+        if shouldAlert { DispatchQueue.main.async {
+            self.stateLock.lock(); let active = self.activeOutput === output && self.isArmed; self.stateLock.unlock()
+            guard active else { return }
+            if first { self.startAlarm(reason: "person") }
+            self.sendAlert(reason: "person", photo: jpeg)
+        } }
         else if shouldSendZone { DispatchQueue.main.async { self.sendAlert(reason: "window_motion", photo: jpeg) } }
     }
 
@@ -894,8 +902,9 @@ final class HomeSentinelGuard: NSObject, NSApplicationDelegate, NSWindowDelegate
     private func checkCamera() {
         checkSchedule()
         stateLock.lock()
-        let starting = isStarting, armed = isArmed, queued = lockQueued, start = captureStartedAt, lastFrame = lastFrameAt, photo = lastJPEG
+        let starting = isStarting, armed = isArmed, queued = lockQueued, start = captureStartedAt, lastFrame = lastFrameAt, lastPerson = lastPersonSeenAt, photo = lastJPEG
         stateLock.unlock()
+        if alarmReason == "person" && GuardPersonAlarm.shouldStop(armed: armed, lastSeen: lastPerson, started: personAlarmStarted, now: Date()) { silenceAlarm() }
         if starting && start != .distantFuture && Date().timeIntervalSince(start) > 12 && !queued {
             if scheduleEnabled { scheduleEnabled = false; scheduleNoteLabel.stringValue = "Lịch đã tắt vì webcam không có hình."; refreshScheduleUI() }
             stopCapture(); setState("Webcam không cung cấp khung hình; Mac chưa được khóa.")
@@ -913,7 +922,7 @@ final class HomeSentinelGuard: NSObject, NSApplicationDelegate, NSWindowDelegate
         let version = stateVersion
         mailSequence += 1
         let sequence = mailSequence
-        if reason == "camera_lost" { startAlarm() }
+        if reason == "camera_lost" { startAlarm(reason: "camera_lost") }
         if mailStatus.failure == nil { setState(reason == "person" ? "Phát hiện người; đang gửi email…" : reason == "window_motion" ? "Cửa sổ có chuyển động; đang gửi email…" : "Camera ngắt; đang gửi email…") }
         DispatchQueue.global(qos: .utility).async {
             let errorMessage: String?
@@ -933,20 +942,34 @@ final class HomeSentinelGuard: NSObject, NSApplicationDelegate, NSWindowDelegate
         }
     }
 
-    private func startAlarm() {
-        if alarmTimer != nil { return }
+    private func startAlarm(reason: String) {
+        if alarmTimer != nil {
+            guard reason == "camera_lost" && alarmReason == "person" else { return }
+            silenceAlarm()
+        }
         // Camera loss ends capture before sounding the alarm. Keep Stop available
         // so the owner can dismiss the alarm without restarting the camera.
         stopItem.isEnabled = true
         stopButton.isEnabled = true
         silenceItem.isEnabled = true
         silenceButton.isEnabled = true
-        NSSound.beep()
-        alarmTimer = Timer.scheduledTimer(withTimeInterval: 0.9, repeats: true) { _ in NSSound.beep() }
+        alarmReason = reason
+        personAlarmStarted = Date()
+        alarmSound = NSSound(contentsOfFile: "/System/Library/Sounds/Sosumi.aiff", byReference: true)
+        alarmSound?.volume = 1
+        alarmSound?.loops = true
+        if alarmSound?.play() != true { alarmSound = nil; NSSound.beep() }
+        alarmTimer = Timer.scheduledTimer(withTimeInterval: 0.9, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            if self.alarmReason == "person" && Date().timeIntervalSince(self.personAlarmStarted) >= 15 { self.silenceAlarm(); return }
+            if self.alarmSound == nil { NSSound.beep() }
+        }
+        refreshWindowState()
     }
 
     @objc private func silenceAlarm() {
         alarmTimer?.invalidate(); alarmTimer = nil
+        alarmSound?.stop(); alarmSound = nil; alarmReason = nil
         silenceItem.isEnabled = false
         silenceButton.isEnabled = false
         stateLock.lock(); let active = isArmed || isStarting; stateLock.unlock()
