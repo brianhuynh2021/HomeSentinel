@@ -1,6 +1,6 @@
 # Học và trình bày kiến trúc HomeSentinel theo từng luồng
 
-Tài liệu này giải thích **hệ thống đang chạy trong repo**, theo thứ tự có thể kể trong buổi phỏng vấn. Đọc một luồng mỗi lần, mở [sơ đồ Mermaid](architecture.md) tương ứng, rồi tự nói lại không nhìn tài liệu. Đây là portfolio demo về xử lý **event metadata**; không có video ingestion, ALPR, AI nhận diện thật, hoặc bằng chứng vận hành production. [Đối chiếu với vị trí R62212](r62212-alignment.md) ghi riêng những điểm phù hợp và khoảng trống.
+Tài liệu này giải thích **hệ thống đang chạy trong repo**, theo thứ tự có thể kể trong buổi phỏng vấn. Đọc một luồng mỗi lần, mở [sơ đồ Mermaid](architecture.md) tương ứng, rồi tự nói lại không nhìn tài liệu. Đây là portfolio demo về xử lý **event metadata**; có nhận diện người cục bộ trong chế độ canh phòng web và Mac, nhưng không có video ingestion, ALPR hoặc bằng chứng vận hành production. Luồng gửi ảnh và ứng dụng Mac được mô tả riêng trong [kiến trúc hiện tại](architecture.md#6-browser-guard-person-detection-and-photo-email). [Đối chiếu với vị trí R62212](r62212-alignment.md) ghi riêng những điểm phù hợp và khoảng trống.
 
 ## Bản đồ trước khi đi vào chi tiết
 
@@ -38,9 +38,9 @@ Ví dụ xuyên suốt: người dùng chọn camera `gate`, tạo event giả l
 
 **Đọc code:** [`Identity.cs`](../Identity.cs) (`Login`, `ValidateToken`, `MapIdentity`), [`Quota.cs`](../Quota.cs) (`ConsumeLoginAsync`, `IsAuthVersionCurrentAsync`, `ConsumeTenantAsync`), [`Program.cs`](../Program.cs) (API middleware).
 
-## Luồng 2 — Browser tạo event giả lập hoặc từ camera điện thoại
+## Luồng 2 — Browser tạo event giả lập hoặc từ camera điện thoại ở chế độ demo
 
-**Câu hỏi:** Event đầu vào đến từ đâu và dữ liệu nào rời thiết bị? [Sơ đồ camera](architecture.md#5-phone-browser-camera-and-event-journey).
+**Câu hỏi:** Event đầu vào đến từ đâu và dữ liệu nào rời thiết bị? [Sơ đồ camera demo](architecture.md#5-event-only-phone-camera-and-event-journey).
 
 1. Simulator trên dashboard cho chọn camera `front`/`gate`/`back`, loại event, thời lượng và biển số giả lập; browser tạo UUID mới và timestamp rồi gọi `/api/gateway/events`. Tùy chọn “01:00 giả lập” chỉ thay timestamp để thử quy tắc đêm.
 2. Với camera điện thoại, browser cần HTTPS hoặc localhost và quyền `getUserMedia`. Nó xin **video, không xin audio**. Nếu tab bị ẩn hoặc rời màn hình Home, các media track và timer bị dừng.

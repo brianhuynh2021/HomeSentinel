@@ -1,12 +1,14 @@
 # Current architecture and detailed flows
 
-These diagrams describe the code in this repository, not Motorola Solutions' internal platform or the [proposed large-scale design](system-design-100m.md). The container view shows process boundaries; each following diagram traces one implemented flow, including decisions and durable state. For a step-by-step explanation and interview narrative, see the [Vietnamese walkthrough](architecture-walkthrough-vi.md). See the [R62212 alignment review](r62212-alignment.md) for job-specific evidence and gaps.
+These diagrams were checked against repository revision `4c2174ad1cb78bf56dc6410898395c022eeb2e0f` on 2026-12-05. Recheck source and update this document when behavior changes. They describe the code in this repository, not Motorola Solutions' internal platform or the [proposed large-scale design](system-design-100m.md). The container view shows process boundaries; each following diagram traces one implemented flow, including decisions and durable state. For a step-by-step explanation and interview narrative, see the [Vietnamese walkthrough](architecture-walkthrough-vi.md). See the [R62212 alignment review](r62212-alignment.md) for job-specific evidence and gaps.
 
 ## Container view and trust boundary
 
 ```mermaid
 flowchart LR
-    browser["Browser / simulator<br/>Local motion detection; event metadata only"]
+    browser["Browser / simulator<br/>Event demo and local person detection"]
+    mac["Standalone Mac Guard<br/>AVFoundation and Vision"]
+    mail["SMTP / Gmail recipients"]
     trusted["Trusted local sender<br/>Loopback access only"]
 
     subgraph app["HomeSentinel .NET application"]
@@ -19,7 +21,9 @@ flowchart LR
     redis[("Redis<br/>Quotas, auth-version cache, completed-result cache")]
     kafka[("Kafka<br/>home-events and dead-letter topic")]
 
-    browser -->|"UI and authenticated API requests"| api
+    browser -->|"UI, events and guard JPEG"| api
+    api -->|"Guard JPEG by SMTP"| mail
+    mac -->|"Direct Gmail SMTP with local settings"| mail
     trusted -.->|"Direct /events; no bearer check"| gateway
     api -->|"Tenant derived from bearer session"| gateway
     api -->|"Identity and tenant-scoped data"| postgres
@@ -32,7 +36,7 @@ flowchart LR
     worker -->|"Invalid event to dead-letter topic"| kafka
 ```
 
-The API and gateway are separate processes. Direct gateway access is loopback-bound and assumes a trusted local sender; it does not apply API bearer authorization. The API proxy overwrites the event tenant with the tenant in the authenticated session. The worker runs both the Kafka consumer and the synthetic vehicle enrichment loop. There is no image or video upload in the browser-camera flow.
+The API and gateway are separate processes. Direct gateway access is loopback-bound and assumes a trusted local sender; it does not apply API bearer authorization. The API proxy overwrites the event tenant with the tenant in the authenticated session. The worker runs both the Kafka consumer and the synthetic vehicle enrichment loop. The event-only phone demo sends no frames; the separate browser guard uploads a bounded JPEG to the API for email. The Mac guard sends JPEGs directly to Gmail and is independent of the API, gateway, Kafka and Docker. See the guard flows below.
 
 API, gateway and worker are separate processes using one application image. Default Compose runs one of each, plus one PostgreSQL, Redis and Kafka instance. The scale override adds an Nginx edge and supports API/worker replicas; the gateway remains single because its publisher has no coordinated claims. The optional observability profile adds Prometheus, Grafana, Jaeger and exporters. The [local Kubernetes bundle](../deploy/kubernetes/README.md) defines API/worker replicas, but application rollout and recovery have not been verified there.
 
@@ -266,7 +270,7 @@ flowchart TD
 
 The enricher maps the event ID to a deterministic `simulated-car` or `simulated-truck` label. It does not inspect images, read a license plate or call an external AI provider. The Redis cache holds only completed results, at most 256 entries for 60 seconds; PostgreSQL remains the source of truth. A Redis read/write failure falls back to PostgreSQL for this result route. Retry is allowed only for a failed job and only for an owner or member of its tenant.
 
-## 5. Phone-browser camera and event journey
+## 5. Event-only phone camera and event journey
 
 ```mermaid
 flowchart TD
@@ -292,6 +296,51 @@ flowchart TD
 
 Frame comparison is a simple browser motion signal, not person or vehicle detection. The browser submits camera ID, event type, timestamp and event ID; it does not submit frames or video. A motion event takes priority over a heartbeat when both are due. The UI tracks the latest event in the current tab and polls gateway state separately from worker processing state. The optional schedule lives in page memory, checks every 10 seconds, and stops the camera when the page is hidden or outside the selected window. Browser notifications depend on visible-page polling; there is no background push.
 
+## 6. Browser guard: person detection and photo email
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant B as Browser guard
+    participant A as API
+    participant P as PostgreSQL
+    participant R as Redis
+    participant M as SMTP server
+    U->>B: Start guard; grant camera access
+    B->>B: Load local COCO-SSD; detect people in frames
+    B->>A: POST JPEG /api/guard/photo (bearer)
+    A->>P: Read recipients for token tenant
+    A->>R: Reserve rate limit for tenant and reason
+    A->>M: Send JPEG as email attachment
+    M-->>A: SMTP result
+    A-->>B: Sent status or error
+```
+
+**Observed:** The model and pixel comparison run in the browser. The client sends the first detected person image, then attempts follow-up images while the detected person is moving, at least three seconds apart. It re-arms the initial person alert after five seconds without a detection; capture continues until disarmed or stopped by another condition. The UI also submits periodic heartbeat metadata through the gateway, but person-photo alerts themselves bypass the event outbox and Kafka. Evidence: [`wwwroot/guard.js:108`](../wwwroot/guard.js#L108), [`wwwroot/guard.js:127`](../wwwroot/guard.js#L127), [`wwwroot/guard.js:196`](../wwwroot/guard.js#L196).
+
+**Observed:** The authenticated photo endpoint accepts owner/member writes, validates a JPEG up to 350,000 bytes, loads one to five tenant recipients, and rate-limits via Redis before SMTP. The owner alone can change recipients; the SMTP sender is deployment-wide. The device-token endpoints are separate and map to the local demo tenant. An SMTP response confirms server acceptance, not inbox delivery. Errors are returned to the UI; no durable photo queue or retry exists. Evidence: [`GuardCamera.cs:19`](../GuardCamera.cs#L19), [`GuardCamera.cs:41`](../GuardCamera.cs#L41), [`GuardCamera.cs:62`](../GuardCamera.cs#L62), [`Program.cs:48`](../Program.cs#L48).
+
+**Observed:** This guard needs the page visible and the device awake. Camera loss triggers a local siren and an attempt to email the last frame; failure to load or run detection stops guard. It does not identify a person or establish intent. Evidence: [`wwwroot/guard.js:118`](../wwwroot/guard.js#L118), [`wwwroot/guard.js:192`](../wwwroot/guard.js#L192), [`wwwroot/guard.js:284`](../wwwroot/guard.js#L284).
+
+## 7. Standalone Mac guard: capture and direct email
+
+```mermaid
+flowchart LR
+    A["User: preview or arm"] --> B["AVFoundation camera"]
+    B --> C["Vision person detection and selected zone motion"]
+    C --> D["Bounded JPEG in memory"]
+    D --> E["Private temporary MIME file"]
+    E --> F["Direct Gmail SMTP"]
+    G["Local recipient configuration"] --> F
+    H["macOS Keychain"] --> F
+```
+
+**Observed:** Preview lets the user draw an optional rectangular region saved locally. Armed capture uses Apple Vision for people and frame differences for movement in that region. A person triggers an image and moving people may trigger follow-ups; region motion has its own 30-second limit. Camera loss stops capture and triggers an alarm and an email attempt. Evidence: [`mac-guard/HomeSentinelGuard.swift:495`](../mac-guard/HomeSentinelGuard.swift#L495), [`mac-guard/HomeSentinelGuard.swift:614`](../mac-guard/HomeSentinelGuard.swift#L614), [`mac-guard/HomeSentinelGuard.swift:788`](../mac-guard/HomeSentinelGuard.swift#L788), [`mac-guard/HomeSentinelGuard.swift:894`](../mac-guard/HomeSentinelGuard.swift#L894).
+
+**Observed:** Sender and recipients are local to the Mac app, the password is in Keychain, and curl sends directly to Gmail. Each mail uses a private temporary MIME file removed after sending; abrupt termination can leave a temporary file. Email failure is signaled locally; failed messages are not queued. Preview has an explicit photo-email test. This app does not use web recipient settings, the API, Kafka or Docker. Evidence: [`mac-guard/GuardMail.swift:40`](../mac-guard/GuardMail.swift#L40), [`mac-guard/GuardMail.swift:210`](../mac-guard/GuardMail.swift#L210), [`mac-guard/HomeSentinelGuard.swift:544`](../mac-guard/HomeSentinelGuard.swift#L544), [`mac-guard/HomeSentinelGuard.swift:911`](../mac-guard/HomeSentinelGuard.swift#L911).
+
+**Unknown:** Detection accuracy, email latency and capture behavior with a locked screen on a particular Mac have not been established by the source or the synthetic tests. The app requires camera and Keychain access and a live network; it does not locate lost devices.
+
 ## State and acknowledgement reference
 
 | Stage | Durable state / signal | What it proves |
@@ -307,4 +356,5 @@ Frame comparison is a simple browser motion signal, not person or vehicle detect
 - PostgreSQL must be available for the gateway to accept new events. If Kafka is unavailable or forwarding is paused, accepted events stay pending in the outbox; there is no automatic outbox retention policy.
 - The default stack has one broker, database, cache and gateway. API/worker replicas in local Compose do not establish high availability or a measured throughput target.
 - There is no RTSP ingestion, video storage, real ALPR, external AI provider or production cloud deployment. The Kubernetes bundle is a local demonstration, not verified failover.
-- API access is authenticated and tenant-scoped. Direct gateway access assumes a trusted local network boundary; browser cameras have no separate device identity.
+- API access is authenticated and tenant-scoped, except the separately token-protected local device routes. Direct gateway access assumes a trusted local network boundary; browser cameras have no separate device identity.
+- The code does not implement remote device location, a device-tracking backend, production delivery guarantees, or persistent guard-photo history. The browser guard and Mac guard have different configuration and delivery paths.

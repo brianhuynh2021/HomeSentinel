@@ -16,8 +16,9 @@ The [current architecture diagrams](architecture.md) show the deployed component
 
 | Component | Responsibility and location |
 | --- | --- |
-| Browser | UI and local motion detection in `wwwroot/`; sends events without uploading video. |
-| API | `Program.cs`, `Identity.cs`, `Quota.cs`, `HomeSecurity.cs`: authentication, quotas, API endpoints, and tenant-scoped state. |
+| Browser | UI and local detection in `wwwroot/`; event demo sends metadata, while browser guard uploads bounded alert JPEGs for email. |
+| API | `Program.cs`, `Identity.cs`, `Quota.cs`, `HomeSecurity.cs`, `GuardCamera.cs`: authentication, quotas, tenant-scoped state and guard email. |
+| Mac guard | `mac-guard/`: separate native camera, detection, local recipient settings, Keychain and direct Gmail delivery. |
 | Gateway | `Gateway.cs`: writes events to a PostgreSQL outbox, then a publisher sends them to Kafka. The API proxy derives the tenant from the signed-in session. Direct gateway access is a trusted internal service. |
 | Worker | `HomeWorker` in `HomeSecurity.cs`: consumes Kafka, validates events, writes results and alerts to PostgreSQL, then commits offsets; invalid events go to a dead-letter topic. |
 | Infrastructure | `compose.yaml`: PostgreSQL, Kafka, and Redis; `Observability.cs` and the observability profile provide metrics and traces. |
