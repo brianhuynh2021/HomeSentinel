@@ -14,3 +14,11 @@ __pycache__/
 .env
 .env.*
 !.env.example
+
+# Local interview MCP environment; only the reviewed graph snapshot is versioned.
+.mcp-venv/
+!.ua/
+.ua/*
+!.ua/knowledge-graph.json
+!.ua/code-lessons.json
+!.ua/meta.json

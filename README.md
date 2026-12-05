@@ -36,6 +36,8 @@ See the [current architecture and detailed flow diagrams](docs/architecture.md) 
 
 To study and present the implementation one flow at a time, use the [Vietnamese architecture walkthrough](docs/architecture-walkthrough-vi.md). Each flow explains the steps, failure paths, design trade-offs, relevant code and a short interview explanation.
 
+For interview practice, see the [system design questions](docs/system-design-interview-vi.md), the [read-only local MCP](interview-mcp/README.md), and the [Understand Anything graph](.ua/knowledge-graph.json). The graph metadata records the analyzed commit and is a snapshot, not live architecture.
+
 Apache Kafka runs in single-node KRaft mode with its data in the `kafka-data` volume. This is a new broker: existing Redpanda topic records and consumer offsets are not migrated.
 
 The local Kafka heap defaults to 128–256 MiB; set `KAFKA_HEAP_OPTS` to raise it for load experiments if needed. This is a heap setting, not a limit on the broker's total memory. The broker health check runs every 30 seconds and requires three failures to report an unhealthy broker, after the startup grace period.

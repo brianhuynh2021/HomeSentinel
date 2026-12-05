@@ -1,0 +1,5195 @@
+{
+  "version": "1.0.0",
+  "project": {
+    "name": "HomeSentinel",
+    "languages": [
+      "conf",
+      "csharp",
+      "csproj",
+      "css",
+      "dockerfile",
+      "html",
+      "javascript",
+      "json",
+      "markdown",
+      "python",
+      "shell",
+      "sql",
+      "swift",
+      "unknown",
+      "webmanifest",
+      "xml",
+      "yaml"
+    ],
+    "frameworks": [
+      "ASP.NET Core",
+      "Docker",
+      "Docker Compose",
+      "GitHub Actions"
+    ],
+    "description": "Bản demo an ninh tại nhà với camera, gateway .NET có outbox, Kafka, worker .NET và PostgreSQL; chế độ canh phòng tùy chọn gửi ảnh cảnh báo qua email.",
+    "analyzedAt": "2026-12-05T09:59:27.934610+00:00",
+    "gitCommitHash": "f3ee67b190badf05c7a535e19aa035c35889d2b7"
+  },
+  "nodes": [
+    {
+      "id": "file:tests/auth_client.py",
+      "type": "file",
+      "name": "auth_client.py",
+      "filePath": "tests/auth_client.py",
+      "summary": "Cung cấp hàm đăng nhập owner và dọn quota đăng nhập cho các integration test cục bộ.",
+      "tags": [
+        "integration",
+        "test",
+        "home-security"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:tests/auth_client.py:clear_login_quotas",
+      "type": "function",
+      "name": "clear_login_quotas",
+      "filePath": "tests/auth_client.py",
+      "lineRange": [
+        26,
+        36
+      ],
+      "summary": "Xóa các khóa quota đăng nhập thử nghiệm trong Redis cục bộ.",
+      "tags": [
+        "test",
+        "integration",
+        "utility"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:tests/authz_integration.py",
+      "type": "file",
+      "name": "authz_integration.py",
+      "filePath": "tests/authz_integration.py",
+      "summary": "Kiểm thử xác thực, vai trò, giới hạn truy cập và cách ly household bằng API.",
+      "tags": [
+        "integration",
+        "test",
+        "home-security"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:tests/authz_integration.py:request",
+      "type": "function",
+      "name": "request",
+      "filePath": "tests/authz_integration.py",
+      "lineRange": [
+        15,
+        28
+      ],
+      "summary": "Gửi HTTP request và chuyển kết quả hoặc lỗi HTTP thành trạng thái có thể kiểm tra.",
+      "tags": [
+        "test",
+        "integration",
+        "utility"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:tests/gateway_integration.py",
+      "type": "file",
+      "name": "gateway_integration.py",
+      "filePath": "tests/gateway_integration.py",
+      "summary": "Kiểm thử outbox gateway, event trùng lặp và khôi phục sau gián đoạn Kafka; bài kiểm tra có thể dừng dịch vụ.",
+      "tags": [
+        "integration",
+        "test",
+        "home-security"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "file:tests/home_integration.py",
+      "type": "file",
+      "name": "home_integration.py",
+      "filePath": "tests/home_integration.py",
+      "summary": "Kiểm thử ingest event, khung thời gian, ngưỡng, gom cảnh báo và thao tác review.",
+      "tags": [
+        "integration",
+        "test",
+        "home-security"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:tests/home_integration.py:send",
+      "type": "function",
+      "name": "send",
+      "filePath": "tests/home_integration.py",
+      "lineRange": [
+        11,
+        21
+      ],
+      "summary": "Gửi event camera rồi chờ worker xử lý xong.",
+      "tags": [
+        "test",
+        "integration",
+        "utility"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:tests/journey_integration.py",
+      "type": "file",
+      "name": "journey_integration.py",
+      "filePath": "tests/journey_integration.py",
+      "summary": "Kiểm thử trạng thái event qua gateway, broker và worker, gồm tạm dừng đồng bộ.",
+      "tags": [
+        "integration",
+        "test",
+        "home-security"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:tests/phone_camera_integration.py",
+      "type": "file",
+      "name": "phone_camera_integration.py",
+      "filePath": "tests/phone_camera_integration.py",
+      "summary": "Kiểm thử event chuyển động giả lập qua gateway đến worker, cảnh báo và nhật ký.",
+      "tags": [
+        "integration",
+        "test",
+        "home-security"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:tests/phone_https_integration.py",
+      "type": "file",
+      "name": "phone_https_integration.py",
+      "filePath": "tests/phone_https_integration.py",
+      "summary": "Kiểm thử proxy HTTPS với CA cục bộ và xác thực bearer cho API.",
+      "tags": [
+        "integration",
+        "test",
+        "home-security"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:tests/quota_integration.py",
+      "type": "file",
+      "name": "quota_integration.py",
+      "filePath": "tests/quota_integration.py",
+      "summary": "Kiểm thử quota tenant chia sẻ qua Redis và chế độ từ chối khi Redis mất kết nối.",
+      "tags": [
+        "integration",
+        "test",
+        "home-security"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:tests/quota_integration.py:request",
+      "type": "function",
+      "name": "request",
+      "filePath": "tests/quota_integration.py",
+      "lineRange": [
+        10,
+        22
+      ],
+      "summary": "Gửi HTTP request và chuyển kết quả hoặc lỗi HTTP thành trạng thái có thể kiểm tra.",
+      "tags": [
+        "test",
+        "integration",
+        "utility"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:tests/vehicle_integration.py",
+      "type": "file",
+      "name": "vehicle_integration.py",
+      "filePath": "tests/vehicle_integration.py",
+      "summary": "Kiểm thử luồng enrichment xe giả lập, trạng thái và cách ly tenant.",
+      "tags": [
+        "integration",
+        "test",
+        "home-security"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:tests/vehicle_integration.py:request",
+      "type": "function",
+      "name": "request",
+      "filePath": "tests/vehicle_integration.py",
+      "lineRange": [
+        11,
+        23
+      ],
+      "summary": "Gửi HTTP request và chuyển kết quả hoặc lỗi HTTP thành trạng thái có thể kiểm tra.",
+      "tags": [
+        "test",
+        "integration",
+        "utility"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "config:.dockerignore",
+      "type": "config",
+      "name": ".dockerignore",
+      "filePath": ".dockerignore",
+      "summary": "Loại trừ dữ liệu cục bộ, bí mật và tài liệu không cần thiết khỏi Docker build context.",
+      "tags": [
+        "containerization",
+        "infrastructure",
+        "configuration"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "service:Dockerfile",
+      "type": "service",
+      "name": "Dockerfile",
+      "filePath": "Dockerfile",
+      "summary": "Đóng gói .NET bằng build nhiều giai đoạn: SDK restore và publish, sau đó chạy trên image ASP.NET runtime.",
+      "tags": [
+        "containerization",
+        "infrastructure",
+        "configuration"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "service:Dockerfile:build",
+      "type": "service",
+      "name": "build",
+      "filePath": "Dockerfile",
+      "summary": "Giai đoạn SDK khôi phục gói và publish ứng dụng.",
+      "tags": [
+        "docker",
+        "build-system",
+        "runtime"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "service:Dockerfile:aspnet",
+      "type": "service",
+      "name": "aspnet",
+      "filePath": "Dockerfile",
+      "summary": "Giai đoạn runtime ASP.NET chạy ứng dụng đã publish.",
+      "tags": [
+        "docker",
+        "build-system",
+        "runtime"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "pipeline:.github/workflows/ci.yml",
+      "type": "pipeline",
+      "name": "ci.yml",
+      "filePath": ".github/workflows/ci.yml",
+      "summary": "Chạy kiểm thử giao diện, dựng image, khởi động Compose và kiểm thử tích hợp trong CI.",
+      "tags": [
+        "ci-cd",
+        "integration",
+        "testing"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "document:AGENTS.md",
+      "type": "document",
+      "name": "AGENTS.md",
+      "summary": "Quy định đọc code, kiểm tra graph, xác định phạm vi và kiểm thử trước khi sửa HomeSentinel.",
+      "tags": [
+        "documentation",
+        "agent-guidance",
+        "quality"
+      ],
+      "complexity": "simple",
+      "filePath": "AGENTS.md"
+    },
+    {
+      "id": "document:CLAUDE.md",
+      "type": "document",
+      "name": "CLAUDE.md",
+      "summary": "Chỉ dẫn cho agent liên kết đến hướng dẫn chung của dự án.",
+      "tags": [
+        "documentation",
+        "agent-guidance"
+      ],
+      "complexity": "simple",
+      "filePath": "CLAUDE.md"
+    },
+    {
+      "id": "config:HomeSentinel.csproj",
+      "type": "config",
+      "name": "HomeSentinel.csproj",
+      "summary": "Định nghĩa ứng dụng ASP.NET Core .NET 8 và thư viện Kafka, PostgreSQL, Redis, OpenTelemetry.",
+      "tags": [
+        "configuration",
+        "dotnet",
+        "dependencies"
+      ],
+      "complexity": "simple",
+      "filePath": "HomeSentinel.csproj"
+    },
+    {
+      "id": "document:README.md",
+      "type": "document",
+      "name": "README.md",
+      "summary": "Hướng dẫn chạy demo, các luồng camera, guard, hạ tầng, bảo mật và giới hạn triển khai.",
+      "tags": [
+        "documentation",
+        "entry-point",
+        "operations"
+      ],
+      "complexity": "complex",
+      "filePath": "README.md"
+    },
+    {
+      "id": "config:compose.phone.yaml",
+      "type": "config",
+      "name": "compose.phone.yaml",
+      "summary": "Cấu hình proxy HTTPS Caddy tùy chọn để truy cập ứng dụng từ điện thoại trên LAN.",
+      "tags": [
+        "configuration",
+        "https",
+        "orchestration"
+      ],
+      "complexity": "simple",
+      "filePath": "compose.phone.yaml"
+    },
+    {
+      "id": "config:compose.scale.yaml",
+      "type": "config",
+      "name": "compose.scale.yaml",
+      "summary": "Override Compose cho API và worker mở rộng, đưa truy cập qua edge.",
+      "tags": [
+        "configuration",
+        "scale",
+        "orchestration"
+      ],
+      "complexity": "simple",
+      "filePath": "compose.scale.yaml"
+    },
+    {
+      "id": "service:compose.yaml",
+      "type": "service",
+      "name": "compose.yaml",
+      "summary": "Định nghĩa dịch vụ Compose cục bộ cho API, worker, gateway, Kafka, PostgreSQL, Redis và quan sát tùy chọn.",
+      "tags": [
+        "infrastructure",
+        "orchestration",
+        "containerization"
+      ],
+      "complexity": "complex",
+      "filePath": "compose.yaml"
+    },
+    {
+      "id": "service:compose.yaml:postgres",
+      "type": "service",
+      "name": "postgres",
+      "summary": "Lưu dữ liệu nhận diện, sự kiện và outbox.",
+      "tags": [
+        "compose",
+        "service",
+        "infrastructure"
+      ],
+      "complexity": "simple",
+      "filePath": "compose.yaml"
+    },
+    {
+      "id": "service:compose.yaml:redis",
+      "type": "service",
+      "name": "redis",
+      "summary": "Dùng cho quota và cache.",
+      "tags": [
+        "compose",
+        "service",
+        "infrastructure"
+      ],
+      "complexity": "simple",
+      "filePath": "compose.yaml"
+    },
+    {
+      "id": "service:compose.yaml:kafka",
+      "type": "service",
+      "name": "kafka",
+      "summary": "Broker Kafka cho các topic sự kiện.",
+      "tags": [
+        "compose",
+        "service",
+        "infrastructure"
+      ],
+      "complexity": "simple",
+      "filePath": "compose.yaml"
+    },
+    {
+      "id": "service:compose.yaml:topic-init",
+      "type": "service",
+      "name": "topic-init",
+      "summary": "Tạo topic Kafka cho demo.",
+      "tags": [
+        "compose",
+        "service",
+        "infrastructure"
+      ],
+      "complexity": "simple",
+      "filePath": "compose.yaml"
+    },
+    {
+      "id": "service:compose.yaml:gateway",
+      "type": "service",
+      "name": "gateway",
+      "summary": "Lưu outbox và gửi event đến Kafka.",
+      "tags": [
+        "compose",
+        "service",
+        "infrastructure"
+      ],
+      "complexity": "simple",
+      "filePath": "compose.yaml"
+    },
+    {
+      "id": "service:compose.yaml:api",
+      "type": "service",
+      "name": "api",
+      "summary": "Cung cấp API, UI và gửi ảnh guard qua SMTP.",
+      "tags": [
+        "compose",
+        "service",
+        "infrastructure"
+      ],
+      "complexity": "simple",
+      "filePath": "compose.yaml"
+    },
+    {
+      "id": "service:compose.yaml:edge",
+      "type": "service",
+      "name": "edge",
+      "summary": "Proxy Nginx cho cấu hình tùy chọn.",
+      "tags": [
+        "compose",
+        "service",
+        "infrastructure"
+      ],
+      "complexity": "simple",
+      "filePath": "compose.yaml"
+    },
+    {
+      "id": "service:compose.yaml:worker",
+      "type": "service",
+      "name": "worker",
+      "summary": "Xử lý sự kiện và enrichment.",
+      "tags": [
+        "compose",
+        "service",
+        "infrastructure"
+      ],
+      "complexity": "simple",
+      "filePath": "compose.yaml"
+    },
+    {
+      "id": "service:compose.yaml:prometheus",
+      "type": "service",
+      "name": "prometheus",
+      "summary": "Thu thập metrics khi bật observability.",
+      "tags": [
+        "compose",
+        "service",
+        "infrastructure"
+      ],
+      "complexity": "simple",
+      "filePath": "compose.yaml"
+    },
+    {
+      "id": "service:compose.yaml:jaeger",
+      "type": "service",
+      "name": "jaeger",
+      "summary": "Nhận và hiển thị traces tùy chọn.",
+      "tags": [
+        "compose",
+        "service",
+        "infrastructure"
+      ],
+      "complexity": "simple",
+      "filePath": "compose.yaml"
+    },
+    {
+      "id": "service:compose.yaml:grafana",
+      "type": "service",
+      "name": "grafana",
+      "summary": "Dashboard quan sát tùy chọn.",
+      "tags": [
+        "compose",
+        "service",
+        "infrastructure"
+      ],
+      "complexity": "simple",
+      "filePath": "compose.yaml"
+    },
+    {
+      "id": "service:compose.yaml:kafka-exporter",
+      "type": "service",
+      "name": "kafka-exporter",
+      "summary": "Xuất metrics Kafka.",
+      "tags": [
+        "compose",
+        "service",
+        "infrastructure"
+      ],
+      "complexity": "simple",
+      "filePath": "compose.yaml"
+    },
+    {
+      "id": "service:compose.yaml:postgres-exporter-init",
+      "type": "service",
+      "name": "postgres-exporter-init",
+      "summary": "Khởi tạo quyền cho PostgreSQL exporter.",
+      "tags": [
+        "compose",
+        "service",
+        "infrastructure"
+      ],
+      "complexity": "simple",
+      "filePath": "compose.yaml"
+    },
+    {
+      "id": "service:compose.yaml:postgres-exporter",
+      "type": "service",
+      "name": "postgres-exporter",
+      "summary": "Xuất metrics PostgreSQL.",
+      "tags": [
+        "compose",
+        "service",
+        "infrastructure"
+      ],
+      "complexity": "simple",
+      "filePath": "compose.yaml"
+    },
+    {
+      "id": "service:compose.yaml:redis-exporter",
+      "type": "service",
+      "name": "redis-exporter",
+      "summary": "Xuất metrics Redis.",
+      "tags": [
+        "compose",
+        "service",
+        "infrastructure"
+      ],
+      "complexity": "simple",
+      "filePath": "compose.yaml"
+    },
+    {
+      "id": "service:compose.yaml:nginx-exporter",
+      "type": "service",
+      "name": "nginx-exporter",
+      "summary": "Xuất metrics Nginx.",
+      "tags": [
+        "compose",
+        "service",
+        "infrastructure"
+      ],
+      "complexity": "simple",
+      "filePath": "compose.yaml"
+    },
+    {
+      "id": "document:deploy/kubernetes/README.md",
+      "type": "document",
+      "name": "README.md",
+      "summary": "Hướng dẫn demo Kubernetes cục bộ dùng dữ liệu giả và mô tả các giới hạn triển khai.",
+      "tags": [
+        "documentation",
+        "kubernetes",
+        "demo"
+      ],
+      "complexity": "moderate",
+      "filePath": "deploy/kubernetes/README.md"
+    },
+    {
+      "id": "service:deploy/kubernetes/kustomization.yaml",
+      "type": "service",
+      "name": "kustomization.yaml",
+      "summary": "Khai báo tập manifest cho bản demo Kubernetes cục bộ.",
+      "tags": [
+        "kubernetes",
+        "configuration",
+        "deployment"
+      ],
+      "complexity": "simple",
+      "filePath": "deploy/kubernetes/kustomization.yaml"
+    },
+    {
+      "id": "service:deploy/kubernetes/local.json",
+      "type": "service",
+      "name": "local.json",
+      "summary": "Khai báo tài nguyên Kubernetes cục bộ cho cấu hình, API, gateway, worker và các dịch vụ dữ liệu.",
+      "tags": [
+        "kubernetes",
+        "deployment",
+        "infrastructure"
+      ],
+      "complexity": "complex",
+      "filePath": "deploy/kubernetes/local.json"
+    },
+    {
+      "id": "resource:deploy/kubernetes/local.json:ConfigMap-homesentinel-config",
+      "type": "resource",
+      "name": "ConfigMap homesentinel-config",
+      "summary": "Tài nguyên ConfigMap tên homesentinel-config thuộc bundle Kubernetes cục bộ.",
+      "tags": [
+        "kubernetes",
+        "deployment",
+        "resource"
+      ],
+      "complexity": "simple",
+      "filePath": "deploy/kubernetes/local.json"
+    },
+    {
+      "id": "resource:deploy/kubernetes/local.json:Deployment-postgres",
+      "type": "resource",
+      "name": "Deployment postgres",
+      "summary": "Tài nguyên Deployment tên postgres thuộc bundle Kubernetes cục bộ.",
+      "tags": [
+        "kubernetes",
+        "deployment",
+        "resource"
+      ],
+      "complexity": "simple",
+      "filePath": "deploy/kubernetes/local.json"
+    },
+    {
+      "id": "resource:deploy/kubernetes/local.json:Service-postgres",
+      "type": "resource",
+      "name": "Service postgres",
+      "summary": "Tài nguyên Service tên postgres thuộc bundle Kubernetes cục bộ.",
+      "tags": [
+        "kubernetes",
+        "deployment",
+        "resource"
+      ],
+      "complexity": "simple",
+      "filePath": "deploy/kubernetes/local.json"
+    },
+    {
+      "id": "resource:deploy/kubernetes/local.json:Deployment-redis",
+      "type": "resource",
+      "name": "Deployment redis",
+      "summary": "Tài nguyên Deployment tên redis thuộc bundle Kubernetes cục bộ.",
+      "tags": [
+        "kubernetes",
+        "deployment",
+        "resource"
+      ],
+      "complexity": "simple",
+      "filePath": "deploy/kubernetes/local.json"
+    },
+    {
+      "id": "resource:deploy/kubernetes/local.json:Service-redis",
+      "type": "resource",
+      "name": "Service redis",
+      "summary": "Tài nguyên Service tên redis thuộc bundle Kubernetes cục bộ.",
+      "tags": [
+        "kubernetes",
+        "deployment",
+        "resource"
+      ],
+      "complexity": "simple",
+      "filePath": "deploy/kubernetes/local.json"
+    },
+    {
+      "id": "resource:deploy/kubernetes/local.json:Deployment-kafka",
+      "type": "resource",
+      "name": "Deployment kafka",
+      "summary": "Tài nguyên Deployment tên kafka thuộc bundle Kubernetes cục bộ.",
+      "tags": [
+        "kubernetes",
+        "deployment",
+        "resource"
+      ],
+      "complexity": "simple",
+      "filePath": "deploy/kubernetes/local.json"
+    },
+    {
+      "id": "resource:deploy/kubernetes/local.json:Service-kafka",
+      "type": "resource",
+      "name": "Service kafka",
+      "summary": "Tài nguyên Service tên kafka thuộc bundle Kubernetes cục bộ.",
+      "tags": [
+        "kubernetes",
+        "deployment",
+        "resource"
+      ],
+      "complexity": "simple",
+      "filePath": "deploy/kubernetes/local.json"
+    },
+    {
+      "id": "resource:deploy/kubernetes/local.json:Deployment-gateway",
+      "type": "resource",
+      "name": "Deployment gateway",
+      "summary": "Tài nguyên Deployment tên gateway thuộc bundle Kubernetes cục bộ.",
+      "tags": [
+        "kubernetes",
+        "deployment",
+        "resource"
+      ],
+      "complexity": "simple",
+      "filePath": "deploy/kubernetes/local.json"
+    },
+    {
+      "id": "resource:deploy/kubernetes/local.json:Service-gateway",
+      "type": "resource",
+      "name": "Service gateway",
+      "summary": "Tài nguyên Service tên gateway thuộc bundle Kubernetes cục bộ.",
+      "tags": [
+        "kubernetes",
+        "deployment",
+        "resource"
+      ],
+      "complexity": "simple",
+      "filePath": "deploy/kubernetes/local.json"
+    },
+    {
+      "id": "resource:deploy/kubernetes/local.json:Deployment-api",
+      "type": "resource",
+      "name": "Deployment api",
+      "summary": "Tài nguyên Deployment tên api thuộc bundle Kubernetes cục bộ.",
+      "tags": [
+        "kubernetes",
+        "deployment",
+        "resource"
+      ],
+      "complexity": "simple",
+      "filePath": "deploy/kubernetes/local.json"
+    },
+    {
+      "id": "resource:deploy/kubernetes/local.json:Service-api",
+      "type": "resource",
+      "name": "Service api",
+      "summary": "Tài nguyên Service tên api thuộc bundle Kubernetes cục bộ.",
+      "tags": [
+        "kubernetes",
+        "deployment",
+        "resource"
+      ],
+      "complexity": "simple",
+      "filePath": "deploy/kubernetes/local.json"
+    },
+    {
+      "id": "resource:deploy/kubernetes/local.json:Deployment-worker",
+      "type": "resource",
+      "name": "Deployment worker",
+      "summary": "Tài nguyên Deployment tên worker thuộc bundle Kubernetes cục bộ.",
+      "tags": [
+        "kubernetes",
+        "deployment",
+        "resource"
+      ],
+      "complexity": "simple",
+      "filePath": "deploy/kubernetes/local.json"
+    },
+    {
+      "id": "resource:deploy/kubernetes/local.json:Service-worker",
+      "type": "resource",
+      "name": "Service worker",
+      "summary": "Tài nguyên Service tên worker thuộc bundle Kubernetes cục bộ.",
+      "tags": [
+        "kubernetes",
+        "deployment",
+        "resource"
+      ],
+      "complexity": "simple",
+      "filePath": "deploy/kubernetes/local.json"
+    },
+    {
+      "id": "document:docs/architecture-walkthrough-vi.md",
+      "type": "document",
+      "name": "architecture-walkthrough-vi.md",
+      "summary": "Giải thích bằng tiếng Việt các luồng xác thực, gateway, Kafka, worker và enrichment để học và trình bày.",
+      "tags": [
+        "documentation",
+        "architecture",
+        "onboarding"
+      ],
+      "complexity": "moderate",
+      "filePath": "docs/architecture-walkthrough-vi.md"
+    },
+    {
+      "id": "document:docs/architecture.md",
+      "type": "document",
+      "name": "architecture.md",
+      "summary": "Mô tả kiến trúc hiện tại, ranh giới tin cậy và sơ đồ luồng event, web guard, Mac guard.",
+      "tags": [
+        "documentation",
+        "architecture",
+        "data-flow"
+      ],
+      "complexity": "complex",
+      "filePath": "docs/architecture.md"
+    },
+    {
+      "id": "document:docs/benchmark-local.md",
+      "type": "document",
+      "name": "benchmark-local.md",
+      "summary": "Ghi nhận phép đo cục bộ trước và sau thay đổi truy vấn snapshot cùng giới hạn suy luận.",
+      "tags": [
+        "documentation",
+        "benchmark",
+        "performance"
+      ],
+      "complexity": "simple",
+      "filePath": "docs/benchmark-local.md"
+    },
+    {
+      "id": "document:docs/benchmark-vehicle-local.md",
+      "type": "document",
+      "name": "benchmark-vehicle-local.md",
+      "summary": "Ghi nhận đo thử luồng xe giả lập, cache và thời gian các giai đoạn với giới hạn của phép đo.",
+      "tags": [
+        "documentation",
+        "benchmark",
+        "vehicle"
+      ],
+      "complexity": "simple",
+      "filePath": "docs/benchmark-vehicle-local.md"
+    },
+    {
+      "id": "document:docs/engineering-workflow.md",
+      "type": "document",
+      "name": "engineering-workflow.md",
+      "summary": "Hướng dẫn quy trình hiểu, thiết kế, thực hiện và kiểm chứng thay đổi trong repo.",
+      "tags": [
+        "documentation",
+        "engineering",
+        "quality"
+      ],
+      "complexity": "moderate",
+      "filePath": "docs/engineering-workflow.md"
+    },
+    {
+      "id": "document:docs/r62212-alignment.md",
+      "type": "document",
+      "name": "r62212-alignment.md",
+      "summary": "Đối chiếu demo với yêu cầu công việc R62212 và nêu bằng chứng cùng giới hạn.",
+      "tags": [
+        "documentation",
+        "alignment",
+        "limitations"
+      ],
+      "complexity": "simple",
+      "filePath": "docs/r62212-alignment.md"
+    },
+    {
+      "id": "document:docs/system-design-100m.md",
+      "type": "document",
+      "name": "system-design-100m.md",
+      "summary": "Mô tả kiến trúc quy mô lớn được đề xuất cùng giả định tải và các phần chưa kiểm chứng.",
+      "tags": [
+        "documentation",
+        "proposal",
+        "scale"
+      ],
+      "complexity": "simple",
+      "filePath": "docs/system-design-100m.md"
+    },
+    {
+      "id": "file:scripts/build_mac_guard.sh",
+      "type": "file",
+      "name": "build_mac_guard.sh",
+      "filePath": "scripts/build_mac_guard.sh",
+      "summary": "Dựng ứng dụng Mac bằng Swift và tạo biểu tượng ICNS.",
+      "tags": [
+        "script",
+        "homesentinel",
+        "camera"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/install_mac_guard_quick_launch.sh",
+      "type": "file",
+      "name": "install_mac_guard_quick_launch.sh",
+      "filePath": "scripts/install_mac_guard_quick_launch.sh",
+      "summary": "Cài bản Mac vào Applications, nhập cấu hình ban đầu và thiết lập login agent.",
+      "tags": [
+        "script",
+        "homesentinel",
+        "camera"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "file:scripts/k8s_smoke.sh",
+      "type": "file",
+      "name": "k8s_smoke.sh",
+      "filePath": "scripts/k8s_smoke.sh",
+      "summary": "Chạy các bước kiểm tra smoke Kubernetes; có thao tác trên tài nguyên demo.",
+      "tags": [
+        "script",
+        "homesentinel",
+        "architecture"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/package_mac_guard_dmg.sh",
+      "type": "file",
+      "name": "package_mac_guard_dmg.sh",
+      "filePath": "scripts/package_mac_guard_dmg.sh",
+      "summary": "Đóng gói ứng dụng Mac vào DMG và xác minh checksum.",
+      "tags": [
+        "script",
+        "homesentinel",
+        "camera"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/start_mac_guard_at_login.sh",
+      "type": "file",
+      "name": "start_mac_guard_at_login.sh",
+      "filePath": "scripts/start_mac_guard_at_login.sh",
+      "summary": "Khởi chạy ứng dụng Mac khi người dùng đăng nhập.",
+      "tags": [
+        "script",
+        "homesentinel",
+        "camera"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/vehicle_stage_metrics.sql",
+      "type": "file",
+      "name": "vehicle_stage_metrics.sql",
+      "filePath": "scripts/vehicle_stage_metrics.sql",
+      "summary": "Truy vấn số liệu thời gian xử lý các giai đoạn xe giả lập.",
+      "tags": [
+        "data",
+        "homesentinel",
+        "architecture"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:Gateway.cs",
+      "type": "file",
+      "name": "Gateway.cs",
+      "filePath": "Gateway.cs",
+      "summary": "Triển khai gateway HTTP, outbox PostgreSQL và publisher Kafka, cùng proxy xác thực qua API.",
+      "tags": [
+        "code",
+        "homesentinel",
+        "architecture"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "class:Gateway.cs:GatewayState",
+      "type": "class",
+      "name": "GatewayState",
+      "filePath": "Gateway.cs",
+      "lineRange": [
+        30,
+        34
+      ],
+      "summary": "GatewayState: Triển khai gateway HTTP, outbox PostgreSQL và publisher Kafka, cùng proxy xác thực qua API.",
+      "tags": [
+        "class",
+        "homesentinel",
+        "cấu-trúc"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "class:Gateway.cs:GatewayStore",
+      "type": "class",
+      "name": "GatewayStore",
+      "filePath": "Gateway.cs",
+      "lineRange": [
+        35,
+        50
+      ],
+      "summary": "GatewayStore: Triển khai gateway HTTP, outbox PostgreSQL và publisher Kafka, cùng proxy xác thực qua API.",
+      "tags": [
+        "class",
+        "homesentinel",
+        "cấu-trúc"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "class:Gateway.cs:GatewayProxy",
+      "type": "class",
+      "name": "GatewayProxy",
+      "filePath": "Gateway.cs",
+      "lineRange": [
+        67,
+        75
+      ],
+      "summary": "GatewayProxy: Triển khai gateway HTTP, outbox PostgreSQL và publisher Kafka, cùng proxy xác thực qua API.",
+      "tags": [
+        "class",
+        "homesentinel",
+        "cấu-trúc"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:Gateway.cs:Run",
+      "type": "function",
+      "name": "Run",
+      "filePath": "Gateway.cs",
+      "lineRange": [
+        8,
+        23
+      ],
+      "summary": "Khởi tạo gateway, đăng ký endpoint và dịch vụ nền.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:Gateway.cs:ExecuteAsync",
+      "type": "function",
+      "name": "ExecuteAsync",
+      "filePath": "Gateway.cs",
+      "lineRange": [
+        52,
+        65
+      ],
+      "summary": "Chạy vòng lặp xử lý nền và phối hợp trạng thái dịch vụ.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:GuardCamera.cs",
+      "type": "file",
+      "name": "GuardCamera.cs",
+      "filePath": "GuardCamera.cs",
+      "summary": "Cung cấp cấu hình email theo tenant và endpoint gửi JPEG cảnh báo bằng SMTP với quota Redis.",
+      "tags": [
+        "code",
+        "homesentinel",
+        "camera"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "class:GuardCamera.cs:GuardEmails",
+      "type": "class",
+      "name": "GuardEmails",
+      "filePath": "GuardCamera.cs",
+      "lineRange": [
+        14,
+        17
+      ],
+      "summary": "GuardEmails: Cung cấp cấu hình email theo tenant và endpoint gửi JPEG cảnh báo bằng SMTP với quota Redis.",
+      "tags": [
+        "class",
+        "homesentinel",
+        "cấu-trúc"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "class:GuardCamera.cs:GuardSettings",
+      "type": "class",
+      "name": "GuardSettings",
+      "filePath": "GuardCamera.cs",
+      "lineRange": [
+        19,
+        39
+      ],
+      "summary": "GuardSettings: Cung cấp cấu hình email theo tenant và endpoint gửi JPEG cảnh báo bằng SMTP với quota Redis.",
+      "tags": [
+        "class",
+        "homesentinel",
+        "cấu-trúc"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "class:GuardCamera.cs:GuardMailer",
+      "type": "class",
+      "name": "GuardMailer",
+      "filePath": "GuardCamera.cs",
+      "lineRange": [
+        41,
+        60
+      ],
+      "summary": "GuardMailer: Cung cấp cấu hình email theo tenant và endpoint gửi JPEG cảnh báo bằng SMTP với quota Redis.",
+      "tags": [
+        "class",
+        "homesentinel",
+        "cấu-trúc"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "class:GuardCamera.cs:GuardCameraEndpoints",
+      "type": "class",
+      "name": "GuardCameraEndpoints",
+      "filePath": "GuardCamera.cs",
+      "lineRange": [
+        62,
+        130
+      ],
+      "summary": "GuardCameraEndpoints: Cung cấp cấu hình email theo tenant và endpoint gửi JPEG cảnh báo bằng SMTP với quota Redis.",
+      "tags": [
+        "class",
+        "homesentinel",
+        "cấu-trúc"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:GuardCamera.cs:Send",
+      "type": "function",
+      "name": "Send",
+      "filePath": "GuardCamera.cs",
+      "lineRange": [
+        48,
+        59
+      ],
+      "summary": "Send: Cung cấp cấu hình email theo tenant và endpoint gửi JPEG cảnh báo bằng SMTP với quota Redis.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:GuardCamera.cs:MapGuardCamera",
+      "type": "function",
+      "name": "MapGuardCamera",
+      "filePath": "GuardCamera.cs",
+      "lineRange": [
+        72,
+        98
+      ],
+      "summary": "Đăng ký route cấu hình và gửi ảnh canh phòng.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:GuardCamera.cs:SendPhoto",
+      "type": "function",
+      "name": "SendPhoto",
+      "filePath": "GuardCamera.cs",
+      "lineRange": [
+        99,
+        129
+      ],
+      "summary": "Kiểm tra tenant, JPEG và giới hạn trước khi gửi SMTP.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:HomeRules.cs",
+      "type": "file",
+      "name": "HomeRules.cs",
+      "filePath": "HomeRules.cs",
+      "summary": "Áp dụng điều kiện và thời gian của quy tắc cảnh báo camera.",
+      "tags": [
+        "code",
+        "homesentinel",
+        "architecture"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:HomeSecurity.cs",
+      "type": "file",
+      "name": "HomeSecurity.cs",
+      "filePath": "HomeSecurity.cs",
+      "summary": "Định nghĩa hợp đồng sự kiện, lưu trạng thái gia đình PostgreSQL và worker Kafka.",
+      "tags": [
+        "code",
+        "homesentinel",
+        "architecture"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "class:HomeSecurity.cs:HomeEndpoints",
+      "type": "class",
+      "name": "HomeEndpoints",
+      "filePath": "HomeSecurity.cs",
+      "lineRange": [
+        14,
+        41
+      ],
+      "summary": "HomeEndpoints: Định nghĩa hợp đồng sự kiện, lưu trạng thái gia đình PostgreSQL và worker Kafka.",
+      "tags": [
+        "class",
+        "homesentinel",
+        "cấu-trúc"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "class:HomeSecurity.cs:HomeSecurity",
+      "type": "class",
+      "name": "HomeSecurity",
+      "filePath": "HomeSecurity.cs",
+      "lineRange": [
+        43,
+        126
+      ],
+      "summary": "HomeSecurity: Định nghĩa hợp đồng sự kiện, lưu trạng thái gia đình PostgreSQL và worker Kafka.",
+      "tags": [
+        "class",
+        "homesentinel",
+        "cấu-trúc"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:HomeSecurity.cs:MapHomeSecurity",
+      "type": "function",
+      "name": "MapHomeSecurity",
+      "filePath": "HomeSecurity.cs",
+      "lineRange": [
+        16,
+        40
+      ],
+      "summary": "Đăng ký các endpoint sự kiện, rule và alert gia đình.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:HomeSecurity.cs:Initialize",
+      "type": "function",
+      "name": "Initialize",
+      "filePath": "HomeSecurity.cs",
+      "lineRange": [
+        45,
+        70
+      ],
+      "summary": "Khởi tạo bảng và cấu trúc dữ liệu cần thiết.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:HomeSecurity.cs:Snapshot",
+      "type": "function",
+      "name": "Snapshot",
+      "filePath": "HomeSecurity.cs",
+      "lineRange": [
+        75,
+        89
+      ],
+      "summary": "Đọc trạng thái camera, rule và alert cho tenant.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:HomeSecurity.cs:Incidents",
+      "type": "function",
+      "name": "Incidents",
+      "filePath": "HomeSecurity.cs",
+      "lineRange": [
+        90,
+        108
+      ],
+      "summary": "Phân trang sự kiện camera theo bộ lọc và tenant.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:HomeSecurity.cs:Process",
+      "type": "function",
+      "name": "Process",
+      "filePath": "HomeSecurity.cs",
+      "lineRange": [
+        110,
+        120
+      ],
+      "summary": "Xử lý sự kiện trong transaction và ghi kết quả theo tenant.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:Identity.cs",
+      "type": "file",
+      "name": "Identity.cs",
+      "filePath": "Identity.cs",
+      "summary": "Quản lý tài khoản, hộ gia đình, token và các endpoint nhận dạng.",
+      "tags": [
+        "code",
+        "homesentinel",
+        "architecture",
+        "tested"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "class:Identity.cs:IdentityStore",
+      "type": "class",
+      "name": "IdentityStore",
+      "filePath": "Identity.cs",
+      "lineRange": [
+        16,
+        96
+      ],
+      "summary": "IdentityStore: Quản lý tài khoản, hộ gia đình, token và các endpoint nhận dạng.",
+      "tags": [
+        "class",
+        "homesentinel",
+        "cấu-trúc"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "class:Identity.cs:IdentityEndpoints",
+      "type": "class",
+      "name": "IdentityEndpoints",
+      "filePath": "Identity.cs",
+      "lineRange": [
+        98,
+        129
+      ],
+      "summary": "IdentityEndpoints: Quản lý tài khoản, hộ gia đình, token và các endpoint nhận dạng.",
+      "tags": [
+        "class",
+        "homesentinel",
+        "cấu-trúc"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:Identity.cs:Initialize",
+      "type": "function",
+      "name": "Initialize",
+      "filePath": "Identity.cs",
+      "lineRange": [
+        22,
+        41
+      ],
+      "summary": "Khởi tạo bảng và cấu trúc dữ liệu cần thiết.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:Identity.cs:Login",
+      "type": "function",
+      "name": "Login",
+      "filePath": "Identity.cs",
+      "lineRange": [
+        42,
+        52
+      ],
+      "summary": "Kiểm tra danh tính và tạo phiên đăng nhập.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:Identity.cs:MapIdentity",
+      "type": "function",
+      "name": "MapIdentity",
+      "filePath": "Identity.cs",
+      "lineRange": [
+        101,
+        128
+      ],
+      "summary": "Đăng ký endpoint đăng nhập và quản lý tài khoản.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:Observability.cs",
+      "type": "file",
+      "name": "Observability.cs",
+      "filePath": "Observability.cs",
+      "summary": "Cấu hình logging, metrics, tracing và xuất thông tin giám sát.",
+      "tags": [
+        "code",
+        "homesentinel",
+        "architecture"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "class:Observability.cs:Observability",
+      "type": "class",
+      "name": "Observability",
+      "filePath": "Observability.cs",
+      "lineRange": [
+        11,
+        114
+      ],
+      "summary": "Observability: Cấu hình logging, metrics, tracing và xuất thông tin giám sát.",
+      "tags": [
+        "class",
+        "homesentinel",
+        "cấu-trúc"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:Observability.cs:Render",
+      "type": "function",
+      "name": "Render",
+      "filePath": "Observability.cs",
+      "lineRange": [
+        33,
+        57
+      ],
+      "summary": "Tạo dữ liệu metrics để hệ thống giám sát đọc.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:Observability.cs:ConfigureTelemetry",
+      "type": "function",
+      "name": "ConfigureTelemetry",
+      "filePath": "Observability.cs",
+      "lineRange": [
+        65,
+        77
+      ],
+      "summary": "Cấu hình tracing và metrics cho tiến trình.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:Observability.cs:Configure",
+      "type": "function",
+      "name": "Configure",
+      "filePath": "Observability.cs",
+      "lineRange": [
+        86,
+        113
+      ],
+      "summary": "Đăng ký middleware và endpoint quan sát.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:Program.cs",
+      "type": "file",
+      "name": "Program.cs",
+      "filePath": "Program.cs",
+      "summary": "Khởi tạo ứng dụng .NET, middleware xác thực và quota, đăng ký API hoặc worker.",
+      "tags": [
+        "code",
+        "homesentinel",
+        "architecture"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "class:Program.cs:Producer",
+      "type": "class",
+      "name": "Producer",
+      "filePath": "Program.cs",
+      "lineRange": [
+        94,
+        105
+      ],
+      "summary": "Producer: Khởi tạo ứng dụng .NET, middleware xác thực và quota, đăng ký API hoặc worker.",
+      "tags": [
+        "class",
+        "homesentinel",
+        "cấu-trúc"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "class:Program.cs:Database",
+      "type": "class",
+      "name": "Database",
+      "filePath": "Program.cs",
+      "lineRange": [
+        107,
+        112
+      ],
+      "summary": "Database: Khởi tạo ứng dụng .NET, middleware xác thực và quota, đăng ký API hoặc worker.",
+      "tags": [
+        "class",
+        "homesentinel",
+        "cấu-trúc"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:Quota.cs",
+      "type": "file",
+      "name": "Quota.cs",
+      "filePath": "Quota.cs",
+      "summary": "Dùng Redis và PostgreSQL để giới hạn request và xác minh phiên.",
+      "tags": [
+        "code",
+        "homesentinel",
+        "architecture"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "class:Quota.cs:DistributedQuota",
+      "type": "class",
+      "name": "DistributedQuota",
+      "filePath": "Quota.cs",
+      "lineRange": [
+        8,
+        71
+      ],
+      "summary": "DistributedQuota: Dùng Redis và PostgreSQL để giới hạn request và xác minh phiên.",
+      "tags": [
+        "class",
+        "homesentinel",
+        "cấu-trúc"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:Quota.cs:IsAuthVersionCurrentAsync",
+      "type": "function",
+      "name": "IsAuthVersionCurrentAsync",
+      "filePath": "Quota.cs",
+      "lineRange": [
+        22,
+        33
+      ],
+      "summary": "Kiểm tra phiên hiện tại thông qua Redis và PostgreSQL.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:Quota.cs:ConsumeAsync",
+      "type": "function",
+      "name": "ConsumeAsync",
+      "filePath": "Quota.cs",
+      "lineRange": [
+        60,
+        70
+      ],
+      "summary": "Áp dụng quota phân tán và xác định kết quả.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:VehicleEnrichment.cs",
+      "type": "file",
+      "name": "VehicleEnrichment.cs",
+      "filePath": "VehicleEnrichment.cs",
+      "summary": "Xử lý enrichment xe giả lập bất đồng bộ với PostgreSQL và Redis cache.",
+      "tags": [
+        "code",
+        "homesentinel",
+        "architecture"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "class:VehicleEnrichment.cs:VehicleEnrichmentStore",
+      "type": "class",
+      "name": "VehicleEnrichmentStore",
+      "filePath": "VehicleEnrichment.cs",
+      "lineRange": [
+        43,
+        101
+      ],
+      "summary": "VehicleEnrichmentStore: Xử lý enrichment xe giả lập bất đồng bộ với PostgreSQL và Redis cache.",
+      "tags": [
+        "class",
+        "homesentinel",
+        "cấu-trúc"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:VehicleEnrichment.cs:Get",
+      "type": "function",
+      "name": "Get",
+      "filePath": "VehicleEnrichment.cs",
+      "lineRange": [
+        46,
+        66
+      ],
+      "summary": "Đọc kết quả theo tenant và tận dụng cache khi phù hợp.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:VehicleEnrichment.cs:ProcessNext",
+      "type": "function",
+      "name": "ProcessNext",
+      "filePath": "VehicleEnrichment.cs",
+      "lineRange": [
+        73,
+        100
+      ],
+      "summary": "Nhận và xử lý một job enrichment với retry và lưu kết quả.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:VehicleEnrichment.cs:MapVehicleEnrichment",
+      "type": "function",
+      "name": "MapVehicleEnrichment",
+      "filePath": "VehicleEnrichment.cs",
+      "lineRange": [
+        111,
+        124
+      ],
+      "summary": "Đăng ký API đọc và thử lại enrichment xe.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "config:deploy/observability/grafana/dashboards/homesentinel.json",
+      "type": "config",
+      "name": "homesentinel.json",
+      "filePath": "deploy/observability/grafana/dashboards/homesentinel.json",
+      "summary": "Định nghĩa dashboard Grafana cho hệ thống HomeSentinel.",
+      "tags": [
+        "config",
+        "homesentinel",
+        "architecture"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "config:deploy/observability/grafana/provisioning/dashboards/homesentinel.yml",
+      "type": "config",
+      "name": "homesentinel.yml",
+      "filePath": "deploy/observability/grafana/provisioning/dashboards/homesentinel.yml",
+      "summary": "Khai báo nạp dashboard Grafana từ cấu hình.",
+      "tags": [
+        "config",
+        "homesentinel",
+        "architecture"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "config:deploy/observability/grafana/provisioning/datasources/prometheus.yml",
+      "type": "config",
+      "name": "prometheus.yml",
+      "filePath": "deploy/observability/grafana/provisioning/datasources/prometheus.yml",
+      "summary": "Khai báo nguồn dữ liệu Prometheus cho Grafana.",
+      "tags": [
+        "config",
+        "homesentinel",
+        "architecture"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:deploy/observability/postgres-exporter-init.sh",
+      "type": "file",
+      "name": "postgres-exporter-init.sh",
+      "filePath": "deploy/observability/postgres-exporter-init.sh",
+      "summary": "Khởi tạo vai trò giám sát PostgreSQL cho exporter.",
+      "tags": [
+        "script",
+        "homesentinel",
+        "architecture"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "config:deploy/observability/prometheus/alerts.yml",
+      "type": "config",
+      "name": "alerts.yml",
+      "filePath": "deploy/observability/prometheus/alerts.yml",
+      "summary": "Cấu hình các quy tắc cảnh báo quan sát bằng Prometheus.",
+      "tags": [
+        "config",
+        "homesentinel",
+        "architecture"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "config:deploy/observability/prometheus/prometheus.yml",
+      "type": "config",
+      "name": "prometheus.yml",
+      "filePath": "deploy/observability/prometheus/prometheus.yml",
+      "summary": "Cấu hình mục tiêu scrape và quy tắc Prometheus.",
+      "tags": [
+        "config",
+        "homesentinel",
+        "architecture"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:deploy/phone/Caddyfile",
+      "type": "file",
+      "name": "Caddyfile",
+      "filePath": "deploy/phone/Caddyfile",
+      "summary": "Cấu hình proxy HTTPS dùng thử trên mạng LAN cho điện thoại.",
+      "tags": [
+        "code",
+        "homesentinel",
+        "architecture"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:deploy/scale/nginx.conf",
+      "type": "file",
+      "name": "nginx.conf",
+      "filePath": "deploy/scale/nginx.conf",
+      "summary": "Cấu hình Nginx cho thử nghiệm scale và giới hạn kết nối.",
+      "tags": [
+        "code",
+        "homesentinel",
+        "architecture"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:mac-guard/GuardMail.swift",
+      "type": "file",
+      "name": "GuardMail.swift",
+      "filePath": "mac-guard/GuardMail.swift",
+      "summary": "Xác thực cấu hình Gmail, lưu mật khẩu trong Keychain, tạo MIME và gửi trực tiếp qua curl.",
+      "tags": [
+        "code",
+        "homesentinel",
+        "camera",
+        "tested"
+      ],
+      "complexity": "complex"
+    },
+    {
+      "id": "class:mac-guard/GuardMail.swift:GuardMailConfig",
+      "type": "class",
+      "name": "GuardMailConfig",
+      "filePath": "mac-guard/GuardMail.swift",
+      "lineRange": [
+        5,
+        27
+      ],
+      "summary": "GuardMailConfig: Xác thực cấu hình Gmail, lưu mật khẩu trong Keychain, tạo MIME và gửi trực tiếp qua curl.",
+      "tags": [
+        "class",
+        "homesentinel",
+        "cấu-trúc"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "class:mac-guard/GuardMail.swift:GuardMailStore",
+      "type": "class",
+      "name": "GuardMailStore",
+      "filePath": "mac-guard/GuardMail.swift",
+      "lineRange": [
+        41,
+        133
+      ],
+      "summary": "GuardMailStore: Xác thực cấu hình Gmail, lưu mật khẩu trong Keychain, tạo MIME và gửi trực tiếp qua curl.",
+      "tags": [
+        "class",
+        "homesentinel",
+        "cấu-trúc"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "class:mac-guard/GuardMail.swift:GuardMailReason",
+      "type": "class",
+      "name": "GuardMailReason",
+      "filePath": "mac-guard/GuardMail.swift",
+      "lineRange": [
+        135,
+        164
+      ],
+      "summary": "GuardMailReason: Xác thực cấu hình Gmail, lưu mật khẩu trong Keychain, tạo MIME và gửi trực tiếp qua curl.",
+      "tags": [
+        "class",
+        "homesentinel",
+        "cấu-trúc"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "class:mac-guard/GuardMail.swift:GuardMailer",
+      "type": "class",
+      "name": "GuardMailer",
+      "filePath": "mac-guard/GuardMail.swift",
+      "lineRange": [
+        166,
+        250
+      ],
+      "summary": "GuardMailer: Xác thực cấu hình Gmail, lưu mật khẩu trong Keychain, tạo MIME và gửi trực tiếp qua curl.",
+      "tags": [
+        "class",
+        "homesentinel",
+        "cấu-trúc"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:mac-guard/GuardMail.swift:make",
+      "type": "function",
+      "name": "make",
+      "filePath": "mac-guard/GuardMail.swift",
+      "lineRange": [
+        14,
+        26
+      ],
+      "summary": "make: Xác thực cấu hình Gmail, lưu mật khẩu trong Keychain, tạo MIME và gửi trực tiếp qua curl.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:mac-guard/GuardMail.swift:save",
+      "type": "function",
+      "name": "save",
+      "filePath": "mac-guard/GuardMail.swift",
+      "lineRange": [
+        66,
+        83
+      ],
+      "summary": "save: Xác thực cấu hình Gmail, lưu mật khẩu trong Keychain, tạo MIME và gửi trực tiếp qua curl.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:mac-guard/GuardMail.swift:importBootstrapIfPresent",
+      "type": "function",
+      "name": "importBootstrapIfPresent",
+      "filePath": "mac-guard/GuardMail.swift",
+      "lineRange": [
+        85,
+        98
+      ],
+      "summary": "importBootstrapIfPresent: Xác thực cấu hình Gmail, lưu mật khẩu trong Keychain, tạo MIME và gửi trực tiếp qua curl.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:mac-guard/GuardMail.swift:password",
+      "type": "function",
+      "name": "password",
+      "filePath": "mac-guard/GuardMail.swift",
+      "lineRange": [
+        100,
+        114
+      ],
+      "summary": "password: Xác thực cấu hình Gmail, lưu mật khẩu trong Keychain, tạo MIME và gửi trực tiếp qua curl.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:mac-guard/GuardMail.swift:setPassword",
+      "type": "function",
+      "name": "setPassword",
+      "filePath": "mac-guard/GuardMail.swift",
+      "lineRange": [
+        122,
+        132
+      ],
+      "summary": "setPassword: Xác thực cấu hình Gmail, lưu mật khẩu trong Keychain, tạo MIME và gửi trực tiếp qua curl.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:mac-guard/GuardMail.swift:mime",
+      "type": "function",
+      "name": "mime",
+      "filePath": "mac-guard/GuardMail.swift",
+      "lineRange": [
+        167,
+        202
+      ],
+      "summary": "Tạo nội dung MIME cho email với JPEG tùy loại cảnh báo.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:mac-guard/GuardMail.swift:send",
+      "type": "function",
+      "name": "send",
+      "filePath": "mac-guard/GuardMail.swift",
+      "lineRange": [
+        212,
+        245
+      ],
+      "summary": "Gửi email Gmail trực tiếp với tệp MIME tạm.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:mac-guard/GuardMailStatus.swift",
+      "type": "file",
+      "name": "GuardMailStatus.swift",
+      "filePath": "mac-guard/GuardMailStatus.swift",
+      "summary": "Giữ trạng thái lỗi email theo thứ tự hoàn tất request.",
+      "tags": [
+        "code",
+        "homesentinel",
+        "camera",
+        "tested"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:mac-guard/GuardSchedule.swift",
+      "type": "file",
+      "name": "GuardSchedule.swift",
+      "filePath": "mac-guard/GuardSchedule.swift",
+      "summary": "Kiểm tra khung giờ canh phòng bao gồm lịch qua nửa đêm.",
+      "tags": [
+        "code",
+        "homesentinel",
+        "camera",
+        "tested"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:mac-guard/GuardZone.swift",
+      "type": "file",
+      "name": "GuardZone.swift",
+      "filePath": "mac-guard/GuardZone.swift",
+      "summary": "Lưu hình chữ nhật theo dõi chuẩn hóa và phát hiện chuyển động trong vùng.",
+      "tags": [
+        "code",
+        "homesentinel",
+        "camera",
+        "tested"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "class:mac-guard/GuardZone.swift:GuardZone",
+      "type": "class",
+      "name": "GuardZone",
+      "filePath": "mac-guard/GuardZone.swift",
+      "lineRange": [
+        4,
+        28
+      ],
+      "summary": "GuardZone: Lưu hình chữ nhật theo dõi chuẩn hóa và phát hiện chuyển động trong vùng.",
+      "tags": [
+        "class",
+        "homesentinel",
+        "cấu-trúc"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:mac-guard/GuardZone.swift:moved",
+      "type": "function",
+      "name": "moved",
+      "filePath": "mac-guard/GuardZone.swift",
+      "lineRange": [
+        14,
+        27
+      ],
+      "summary": "So sánh pixel trong vùng theo dõi đã chọn.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:mac-guard/HomeSentinelGuard.swift",
+      "type": "file",
+      "name": "HomeSentinelGuard.swift",
+      "filePath": "mac-guard/HomeSentinelGuard.swift",
+      "summary": "Điều khiển giao diện app Mac, webcam, Vision, lịch, xem trước và gửi cảnh báo.",
+      "tags": [
+        "code",
+        "homesentinel",
+        "camera"
+      ],
+      "complexity": "complex"
+    },
+    {
+      "id": "class:mac-guard/HomeSentinelGuard.swift:ZonePreviewView",
+      "type": "class",
+      "name": "ZonePreviewView",
+      "filePath": "mac-guard/HomeSentinelGuard.swift",
+      "lineRange": [
+        8,
+        54
+      ],
+      "summary": "ZonePreviewView: Điều khiển giao diện app Mac, webcam, Vision, lịch, xem trước và gửi cảnh báo.",
+      "tags": [
+        "class",
+        "homesentinel",
+        "cấu-trúc"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "class:mac-guard/HomeSentinelGuard.swift:PreviewPhotoDelegate",
+      "type": "class",
+      "name": "PreviewPhotoDelegate",
+      "filePath": "mac-guard/HomeSentinelGuard.swift",
+      "lineRange": [
+        56,
+        69
+      ],
+      "summary": "PreviewPhotoDelegate: Điều khiển giao diện app Mac, webcam, Vision, lịch, xem trước và gửi cảnh báo.",
+      "tags": [
+        "class",
+        "homesentinel",
+        "cấu-trúc"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "class:mac-guard/HomeSentinelGuard.swift:HomeSentinelGuard",
+      "type": "class",
+      "name": "HomeSentinelGuard",
+      "filePath": "mac-guard/HomeSentinelGuard.swift",
+      "lineRange": [
+        71,
+        989
+      ],
+      "summary": "HomeSentinelGuard: Điều khiển giao diện app Mac, webcam, Vision, lịch, xem trước và gửi cảnh báo.",
+      "tags": [
+        "class",
+        "homesentinel",
+        "cấu-trúc"
+      ],
+      "complexity": "complex"
+    },
+    {
+      "id": "function:mac-guard/HomeSentinelGuard.swift:ZonePreviewView.init",
+      "type": "function",
+      "name": "ZonePreviewView.init",
+      "filePath": "mac-guard/HomeSentinelGuard.swift",
+      "lineRange": [
+        16,
+        31
+      ],
+      "summary": "ZonePreviewView.init: Điều khiển giao diện app Mac, webcam, Vision, lịch, xem trước và gửi cảnh báo.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:mac-guard/HomeSentinelGuard.swift:applicationDidFinishLaunching",
+      "type": "function",
+      "name": "applicationDidFinishLaunching",
+      "filePath": "mac-guard/HomeSentinelGuard.swift",
+      "lineRange": [
+        135,
+        195
+      ],
+      "summary": "applicationDidFinishLaunching: Điều khiển giao diện app Mac, webcam, Vision, lịch, xem trước và gửi cảnh báo.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:mac-guard/HomeSentinelGuard.swift:makeWindow",
+      "type": "function",
+      "name": "makeWindow",
+      "filePath": "mac-guard/HomeSentinelGuard.swift",
+      "lineRange": [
+        197,
+        338
+      ],
+      "summary": "Tạo giao diện chính và các nút điều khiển ứng dụng Mac.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:mac-guard/HomeSentinelGuard.swift:refreshWindowState",
+      "type": "function",
+      "name": "refreshWindowState",
+      "filePath": "mac-guard/HomeSentinelGuard.swift",
+      "lineRange": [
+        340,
+        357
+      ],
+      "summary": "Cập nhật trạng thái, nút và thông báo trong cửa sổ.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:mac-guard/HomeSentinelGuard.swift:refreshScheduleUI",
+      "type": "function",
+      "name": "refreshScheduleUI",
+      "filePath": "mac-guard/HomeSentinelGuard.swift",
+      "lineRange": [
+        368,
+        378
+      ],
+      "summary": "refreshScheduleUI: Điều khiển giao diện app Mac, webcam, Vision, lịch, xem trước và gửi cảnh báo.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:mac-guard/HomeSentinelGuard.swift:toggleSchedule",
+      "type": "function",
+      "name": "toggleSchedule",
+      "filePath": "mac-guard/HomeSentinelGuard.swift",
+      "lineRange": [
+        389,
+        430
+      ],
+      "summary": "Bật hoặc tắt lịch canh phòng và kiểm tra quyền camera.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:mac-guard/HomeSentinelGuard.swift:turnOffSchedule",
+      "type": "function",
+      "name": "turnOffSchedule",
+      "filePath": "mac-guard/HomeSentinelGuard.swift",
+      "lineRange": [
+        432,
+        443
+      ],
+      "summary": "turnOffSchedule: Điều khiển giao diện app Mac, webcam, Vision, lịch, xem trước và gửi cảnh báo.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:mac-guard/HomeSentinelGuard.swift:checkSchedule",
+      "type": "function",
+      "name": "checkSchedule",
+      "filePath": "mac-guard/HomeSentinelGuard.swift",
+      "lineRange": [
+        445,
+        460
+      ],
+      "summary": "Đánh giá khung giờ và bắt đầu hoặc dừng capture.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:mac-guard/HomeSentinelGuard.swift:showPreview",
+      "type": "function",
+      "name": "showPreview",
+      "filePath": "mac-guard/HomeSentinelGuard.swift",
+      "lineRange": [
+        476,
+        492
+      ],
+      "summary": "Kiểm tra điều kiện và quyền trước khi mở xem trước camera.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:mac-guard/HomeSentinelGuard.swift:openPreview",
+      "type": "function",
+      "name": "openPreview",
+      "filePath": "mac-guard/HomeSentinelGuard.swift",
+      "lineRange": [
+        494,
+        541
+      ],
+      "summary": "Tạo cửa sổ preview, camera và giao diện chọn vùng.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:mac-guard/HomeSentinelGuard.swift:sendPreviewPhoto",
+      "type": "function",
+      "name": "sendPreviewPhoto",
+      "filePath": "mac-guard/HomeSentinelGuard.swift",
+      "lineRange": [
+        553,
+        609
+      ],
+      "summary": "Chụp JPEG thử và gửi email từ cửa sổ xem camera.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:mac-guard/HomeSentinelGuard.swift:writeDiagnostics",
+      "type": "function",
+      "name": "writeDiagnostics",
+      "filePath": "mac-guard/HomeSentinelGuard.swift",
+      "lineRange": [
+        637,
+        649
+      ],
+      "summary": "Ghi trạng thái app cục bộ để hỗ trợ kiểm tra.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:mac-guard/HomeSentinelGuard.swift:editMailSettings",
+      "type": "function",
+      "name": "editMailSettings",
+      "filePath": "mac-guard/HomeSentinelGuard.swift",
+      "lineRange": [
+        655,
+        696
+      ],
+      "summary": "Cho phép người dùng cập nhật địa chỉ gửi, nhận và mật khẩu.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:mac-guard/HomeSentinelGuard.swift:testMail",
+      "type": "function",
+      "name": "testMail",
+      "filePath": "mac-guard/HomeSentinelGuard.swift",
+      "lineRange": [
+        698,
+        714
+      ],
+      "summary": "Gửi email thử không có ảnh.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:mac-guard/HomeSentinelGuard.swift:beginGuard",
+      "type": "function",
+      "name": "beginGuard",
+      "filePath": "mac-guard/HomeSentinelGuard.swift",
+      "lineRange": [
+        735,
+        767
+      ],
+      "summary": "Kiểm tra Gmail, quyền và khởi động canh phòng.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:mac-guard/HomeSentinelGuard.swift:startCapture",
+      "type": "function",
+      "name": "startCapture",
+      "filePath": "mac-guard/HomeSentinelGuard.swift",
+      "lineRange": [
+        769,
+        786
+      ],
+      "summary": "Tạo phiên AVFoundation và kết nối webcam.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:mac-guard/HomeSentinelGuard.swift:captureOutput",
+      "type": "function",
+      "name": "captureOutput",
+      "filePath": "mac-guard/HomeSentinelGuard.swift",
+      "lineRange": [
+        788,
+        871
+      ],
+      "summary": "Phân tích frame, người và vùng chuyển động rồi kích hoạt cảnh báo.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:mac-guard/HomeSentinelGuard.swift:lockMac",
+      "type": "function",
+      "name": "lockMac",
+      "filePath": "mac-guard/HomeSentinelGuard.swift",
+      "lineRange": [
+        873,
+        892
+      ],
+      "summary": "Giữ máy thức và tắt màn hình khi đã có frame.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:mac-guard/HomeSentinelGuard.swift:checkCamera",
+      "type": "function",
+      "name": "checkCamera",
+      "filePath": "mac-guard/HomeSentinelGuard.swift",
+      "lineRange": [
+        894,
+        909
+      ],
+      "summary": "Kiểm tra lịch và camera lỗi hoặc không cung cấp frame.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:mac-guard/HomeSentinelGuard.swift:sendAlert",
+      "type": "function",
+      "name": "sendAlert",
+      "filePath": "mac-guard/HomeSentinelGuard.swift",
+      "lineRange": [
+        911,
+        934
+      ],
+      "summary": "Gửi ảnh cảnh báo và xử lý trạng thái lỗi email.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:mac-guard/HomeSentinelGuard.swift:startAlarm",
+      "type": "function",
+      "name": "startAlarm",
+      "filePath": "mac-guard/HomeSentinelGuard.swift",
+      "lineRange": [
+        936,
+        946
+      ],
+      "summary": "startAlarm: Điều khiển giao diện app Mac, webcam, Vision, lịch, xem trước và gửi cảnh báo.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:mac-guard/HomeSentinelGuard.swift:stopCapture",
+      "type": "function",
+      "name": "stopCapture",
+      "filePath": "mac-guard/HomeSentinelGuard.swift",
+      "lineRange": [
+        964,
+        984
+      ],
+      "summary": "stopCapture: Điều khiển giao diện app Mac, webcam, Vision, lịch, xem trước và gửi cảnh báo.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "config:mac-guard/Info.plist",
+      "type": "config",
+      "name": "Info.plist",
+      "filePath": "mac-guard/Info.plist",
+      "summary": "Khai báo bundle ứng dụng Mac, biểu tượng và mô tả quyền camera.",
+      "tags": [
+        "config",
+        "homesentinel",
+        "camera"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/cache_benchmark.py",
+      "type": "file",
+      "name": "cache_benchmark.py",
+      "filePath": "scripts/cache_benchmark.py",
+      "summary": "Tạo tải thử và đo ứng xử cache trong môi trường benchmark.",
+      "tags": [
+        "code",
+        "homesentinel",
+        "architecture"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "class:scripts/cache_benchmark.py:Client",
+      "type": "class",
+      "name": "Client",
+      "filePath": "scripts/cache_benchmark.py",
+      "lineRange": [
+        15,
+        28
+      ],
+      "summary": "Client: Tạo tải thử và đo ứng xử cache trong môi trường benchmark.",
+      "tags": [
+        "class",
+        "homesentinel",
+        "cấu-trúc"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/http_scale.js",
+      "type": "file",
+      "name": "http_scale.js",
+      "filePath": "scripts/http_scale.js",
+      "summary": "Cấu hình workload k6 đo tải các API và sự kiện.",
+      "tags": [
+        "code",
+        "homesentinel",
+        "architecture"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:scripts/http_scale.js:setup",
+      "type": "function",
+      "name": "setup",
+      "filePath": "scripts/http_scale.js",
+      "lineRange": [
+        34,
+        48
+      ],
+      "summary": "Chuẩn bị cấu hình và phiên cho bài đo tải.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:scripts/http_scale.js:eventPayload",
+      "type": "function",
+      "name": "eventPayload",
+      "filePath": "scripts/http_scale.js",
+      "lineRange": [
+        68,
+        78
+      ],
+      "summary": "Tạo payload sự kiện tổng hợp cho bài đo tải.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/load_test.py",
+      "type": "file",
+      "name": "load_test.py",
+      "filePath": "scripts/load_test.py",
+      "summary": "Tạo sự kiện synthetic và theo dõi xử lý đầu cuối dưới tải.",
+      "tags": [
+        "code",
+        "homesentinel",
+        "architecture"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:scripts/load_test.py:send",
+      "type": "function",
+      "name": "send",
+      "filePath": "scripts/load_test.py",
+      "lineRange": [
+        45,
+        93
+      ],
+      "summary": "Gửi email Gmail trực tiếp với tệp MIME tạm.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/phone_https.py",
+      "type": "file",
+      "name": "phone_https.py",
+      "filePath": "scripts/phone_https.py",
+      "summary": "Cung cấp proxy HTTPS cục bộ để thử camera điện thoại.",
+      "tags": [
+        "code",
+        "homesentinel",
+        "architecture"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "class:scripts/phone_https.py:Proxy",
+      "type": "class",
+      "name": "Proxy",
+      "filePath": "scripts/phone_https.py",
+      "lineRange": [
+        25,
+        45
+      ],
+      "summary": "Proxy: Cung cấp proxy HTTPS cục bộ để thử camera điện thoại.",
+      "tags": [
+        "class",
+        "homesentinel",
+        "cấu-trúc"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/set_guard_smtp_password.py",
+      "type": "file",
+      "name": "set_guard_smtp_password.py",
+      "filePath": "scripts/set_guard_smtp_password.py",
+      "summary": "Nhận mật khẩu SMTP qua hộp thoại và lưu vào cấu hình cục bộ.",
+      "tags": [
+        "code",
+        "homesentinel",
+        "camera"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:scripts/vehicle_benchmark.py",
+      "type": "file",
+      "name": "vehicle_benchmark.py",
+      "filePath": "scripts/vehicle_benchmark.py",
+      "summary": "Đo luồng enrichment xe giả lập và mô phỏng tạm ngưng chuyển tiếp.",
+      "tags": [
+        "code",
+        "homesentinel",
+        "architecture"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "file:tests/HomeSentinel.Tests/DomainTests.cs",
+      "type": "file",
+      "name": "DomainTests.cs",
+      "filePath": "tests/HomeSentinel.Tests/DomainTests.cs",
+      "summary": "Kiểm tra quy tắc sự kiện và miền dữ liệu.",
+      "tags": [
+        "test",
+        "kiểm-thử",
+        "homesentinel"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "class:tests/HomeSentinel.Tests/DomainTests.cs:DomainTests",
+      "type": "class",
+      "name": "DomainTests",
+      "filePath": "tests/HomeSentinel.Tests/DomainTests.cs",
+      "lineRange": [
+        3,
+        37
+      ],
+      "summary": "DomainTests: Kiểm tra quy tắc sự kiện và miền dữ liệu.",
+      "tags": [
+        "class",
+        "homesentinel",
+        "cấu-trúc"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:tests/HomeSentinel.Tests/GuardSettingsTests.cs",
+      "type": "file",
+      "name": "GuardSettingsTests.cs",
+      "filePath": "tests/HomeSentinel.Tests/GuardSettingsTests.cs",
+      "summary": "Kiểm tra địa chỉ nhận cảnh báo được cách ly theo household.",
+      "tags": [
+        "test",
+        "kiểm-thử",
+        "homesentinel"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "class:tests/HomeSentinel.Tests/GuardSettingsTests.cs:GuardSettingsTests",
+      "type": "class",
+      "name": "GuardSettingsTests",
+      "filePath": "tests/HomeSentinel.Tests/GuardSettingsTests.cs",
+      "lineRange": [
+        4,
+        38
+      ],
+      "summary": "GuardSettingsTests: Kiểm tra địa chỉ nhận cảnh báo được cách ly theo household.",
+      "tags": [
+        "class",
+        "homesentinel",
+        "cấu-trúc"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:tests/HomeSentinel.Tests/GuardSettingsTests.cs:RecipientIsScopedToHousehold",
+      "type": "function",
+      "name": "RecipientIsScopedToHousehold",
+      "filePath": "tests/HomeSentinel.Tests/GuardSettingsTests.cs",
+      "lineRange": [
+        5,
+        32
+      ],
+      "summary": "Kiểm thử RecipientIsScopedToHousehold trong bộ kiểm thử tương ứng.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "config:tests/HomeSentinel.Tests/HomeSentinel.Tests.csproj",
+      "type": "config",
+      "name": "HomeSentinel.Tests.csproj",
+      "filePath": "tests/HomeSentinel.Tests/HomeSentinel.Tests.csproj",
+      "summary": "Cấu hình project kiểm thử .NET và tham chiếu cần thiết.",
+      "tags": [
+        "test",
+        "kiểm-thử",
+        "homesentinel"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:tests/HomeSentinel.Tests/HomeStoreTests.cs",
+      "type": "file",
+      "name": "HomeStoreTests.cs",
+      "filePath": "tests/HomeSentinel.Tests/HomeStoreTests.cs",
+      "summary": "Kiểm tra lịch sử, quy tắc, alert và cách ly tenant.",
+      "tags": [
+        "test",
+        "kiểm-thử",
+        "homesentinel"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "class:tests/HomeSentinel.Tests/HomeStoreTests.cs:HomeStoreTests",
+      "type": "class",
+      "name": "HomeStoreTests",
+      "filePath": "tests/HomeSentinel.Tests/HomeStoreTests.cs",
+      "lineRange": [
+        4,
+        40
+      ],
+      "summary": "HomeStoreTests: Kiểm tra lịch sử, quy tắc, alert và cách ly tenant.",
+      "tags": [
+        "class",
+        "homesentinel",
+        "cấu-trúc"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:tests/HomeSentinel.Tests/HomeStoreTests.cs:RulesTimelineReviewAndOfflineAlertsStayTenantScoped",
+      "type": "function",
+      "name": "RulesTimelineReviewAndOfflineAlertsStayTenantScoped",
+      "filePath": "tests/HomeSentinel.Tests/HomeStoreTests.cs",
+      "lineRange": [
+        5,
+        39
+      ],
+      "summary": "Kiểm thử RulesTimelineReviewAndOfflineAlertsStayTenantScoped trong bộ kiểm thử tương ứng.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:tests/HomeSentinel.Tests/IdentityTests.cs",
+      "type": "file",
+      "name": "IdentityTests.cs",
+      "filePath": "tests/HomeSentinel.Tests/IdentityTests.cs",
+      "summary": "Kiểm tra membership, token và rollback thay đổi tài khoản.",
+      "tags": [
+        "test",
+        "kiểm-thử",
+        "homesentinel"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "class:tests/HomeSentinel.Tests/IdentityTests.cs:IdentityTests",
+      "type": "class",
+      "name": "IdentityTests",
+      "filePath": "tests/HomeSentinel.Tests/IdentityTests.cs",
+      "lineRange": [
+        9,
+        64
+      ],
+      "summary": "IdentityTests: Kiểm tra membership, token và rollback thay đổi tài khoản.",
+      "tags": [
+        "class",
+        "homesentinel",
+        "cấu-trúc"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:tests/HomeSentinel.Tests/IdentityTests.cs:MembershipChangesInvalidateTokensAndFailedProvisioningRollsBack",
+      "type": "function",
+      "name": "MembershipChangesInvalidateTokensAndFailedProvisioningRollsBack",
+      "filePath": "tests/HomeSentinel.Tests/IdentityTests.cs",
+      "lineRange": [
+        10,
+        63
+      ],
+      "summary": "Kiểm thử MembershipChangesInvalidateTokensAndFailedProvisioningRollsBack trong bộ kiểm thử tương ứng.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "file:tests/HomeSentinel.Tests/VehicleStoreTests.cs",
+      "type": "file",
+      "name": "VehicleStoreTests.cs",
+      "filePath": "tests/HomeSentinel.Tests/VehicleStoreTests.cs",
+      "summary": "Kiểm tra enrichment, cache, retry và xử lý trùng.",
+      "tags": [
+        "test",
+        "kiểm-thử",
+        "homesentinel"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "class:tests/HomeSentinel.Tests/VehicleStoreTests.cs:VehicleStoreTests",
+      "type": "class",
+      "name": "VehicleStoreTests",
+      "filePath": "tests/HomeSentinel.Tests/VehicleStoreTests.cs",
+      "lineRange": [
+        10,
+        149
+      ],
+      "summary": "VehicleStoreTests: Kiểm tra enrichment, cache, retry và xử lý trùng.",
+      "tags": [
+        "class",
+        "homesentinel",
+        "cấu-trúc"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:tests/HomeSentinel.Tests/VehicleStoreTests.cs:CompletesOnceCachesOnlyFinishedResultsAndIsolatesTenants",
+      "type": "function",
+      "name": "CompletesOnceCachesOnlyFinishedResultsAndIsolatesTenants",
+      "filePath": "tests/HomeSentinel.Tests/VehicleStoreTests.cs",
+      "lineRange": [
+        11,
+        45
+      ],
+      "summary": "Kiểm thử CompletesOnceCachesOnlyFinishedResultsAndIsolatesTenants trong bộ kiểm thử tương ứng.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:tests/HomeSentinel.Tests/VehicleStoreTests.cs:DuplicateDeliveryCreatesOneEventAndOneEnrichmentJob",
+      "type": "function",
+      "name": "DuplicateDeliveryCreatesOneEventAndOneEnrichmentJob",
+      "filePath": "tests/HomeSentinel.Tests/VehicleStoreTests.cs",
+      "lineRange": [
+        47,
+        74
+      ],
+      "summary": "Kiểm thử DuplicateDeliveryCreatesOneEventAndOneEnrichmentJob trong bộ kiểm thử tương ứng.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:tests/HomeSentinel.Tests/VehicleStoreTests.cs:FailedJobBacksOffDoesNotBlockOtherJobsAndEventuallyFails",
+      "type": "function",
+      "name": "FailedJobBacksOffDoesNotBlockOtherJobsAndEventuallyFails",
+      "filePath": "tests/HomeSentinel.Tests/VehicleStoreTests.cs",
+      "lineRange": [
+        82,
+        125
+      ],
+      "summary": "Kiểm thử FailedJobBacksOffDoesNotBlockOtherJobsAndEventuallyFails trong bộ kiểm thử tương ứng.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:tests/HomeSentinel.Tests/VehicleStoreTests.cs:CacheAdmissionIsBoundedUnderConcurrentWrites",
+      "type": "function",
+      "name": "CacheAdmissionIsBoundedUnderConcurrentWrites",
+      "filePath": "tests/HomeSentinel.Tests/VehicleStoreTests.cs",
+      "lineRange": [
+        127,
+        148
+      ],
+      "summary": "Kiểm thử CacheAdmissionIsBoundedUnderConcurrentWrites trong bộ kiểm thử tương ứng.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:tests/guard_camera_test.js",
+      "type": "file",
+      "name": "guard_camera_test.js",
+      "filePath": "tests/guard_camera_test.js",
+      "summary": "Kiểm thử camera guard bằng frame giả, phát hiện người, lịch và mất camera.",
+      "tags": [
+        "test",
+        "kiểm-thử",
+        "homesentinel"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "class:tests/guard_camera_test.js:AudioContext",
+      "type": "class",
+      "name": "AudioContext",
+      "filePath": "tests/guard_camera_test.js",
+      "lineRange": [
+        24,
+        24
+      ],
+      "summary": "AudioContext: Kiểm thử camera guard bằng frame giả, phát hiện người, lịch và mất camera.",
+      "tags": [
+        "class",
+        "homesentinel",
+        "cấu-trúc"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:tests/mac_guard_mail_status_test.swift",
+      "type": "file",
+      "name": "mac_guard_mail_status_test.swift",
+      "filePath": "tests/mac_guard_mail_status_test.swift",
+      "summary": "Kiểm thử trạng thái lỗi email và kết quả đến sai thứ tự.",
+      "tags": [
+        "test",
+        "kiểm-thử",
+        "homesentinel"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:tests/mac_guard_mail_status_test.swift:main",
+      "type": "function",
+      "name": "main",
+      "filePath": "tests/mac_guard_mail_status_test.swift",
+      "lineRange": [
+        3,
+        12
+      ],
+      "summary": "Kiểm thử main trong bộ kiểm thử tương ứng.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:tests/mac_guard_mail_test.swift",
+      "type": "file",
+      "name": "mac_guard_mail_test.swift",
+      "filePath": "tests/mac_guard_mail_test.swift",
+      "summary": "Kiểm thử xác thực Gmail, MIME và ảnh JPEG tổng hợp.",
+      "tags": [
+        "test",
+        "kiểm-thử",
+        "homesentinel"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "class:tests/mac_guard_mail_test.swift:GuardMailTest",
+      "type": "class",
+      "name": "GuardMailTest",
+      "filePath": "tests/mac_guard_mail_test.swift",
+      "lineRange": [
+        3,
+        35
+      ],
+      "summary": "GuardMailTest: Kiểm thử xác thực Gmail, MIME và ảnh JPEG tổng hợp.",
+      "tags": [
+        "class",
+        "homesentinel",
+        "cấu-trúc"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:tests/mac_guard_mail_test.swift:main",
+      "type": "function",
+      "name": "main",
+      "filePath": "tests/mac_guard_mail_test.swift",
+      "lineRange": [
+        5,
+        34
+      ],
+      "summary": "Kiểm thử main trong bộ kiểm thử tương ứng.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:tests/mac_guard_schedule_test.swift",
+      "type": "file",
+      "name": "mac_guard_schedule_test.swift",
+      "filePath": "tests/mac_guard_schedule_test.swift",
+      "summary": "Kiểm thử lịch canh phòng trong ngày và qua nửa đêm.",
+      "tags": [
+        "test",
+        "kiểm-thử",
+        "homesentinel"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:tests/mac_guard_zone_test.swift",
+      "type": "file",
+      "name": "mac_guard_zone_test.swift",
+      "filePath": "tests/mac_guard_zone_test.swift",
+      "summary": "Kiểm thử vùng theo dõi và chuyển động trong hoặc ngoài vùng.",
+      "tags": [
+        "test",
+        "kiểm-thử",
+        "homesentinel"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:tests/mac_guard_zone_test.swift:main",
+      "type": "function",
+      "name": "main",
+      "filePath": "tests/mac_guard_zone_test.swift",
+      "lineRange": [
+        5,
+        19
+      ],
+      "summary": "Kiểm thử main trong bộ kiểm thử tương ứng.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:tests/metrics_integration.py",
+      "type": "file",
+      "name": "metrics_integration.py",
+      "filePath": "tests/metrics_integration.py",
+      "summary": "Kiểm thử endpoint metrics và số liệu dịch vụ.",
+      "tags": [
+        "test",
+        "kiểm-thử",
+        "homesentinel"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:tests/pwa_shell_test.js",
+      "type": "file",
+      "name": "pwa_shell_test.js",
+      "filePath": "tests/pwa_shell_test.js",
+      "summary": "Kiểm thử service worker và cache shell PWA bằng môi trường giả.",
+      "tags": [
+        "test",
+        "kiểm-thử",
+        "homesentinel"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:tests/ui_auth_test.js",
+      "type": "file",
+      "name": "ui_auth_test.js",
+      "filePath": "tests/ui_auth_test.js",
+      "summary": "Kiểm thử luồng đăng nhập, hủy và thử lại ở UI.",
+      "tags": [
+        "test",
+        "kiểm-thử",
+        "homesentinel"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:tests/ui_auth_test.js:fixture",
+      "type": "function",
+      "name": "fixture",
+      "filePath": "tests/ui_auth_test.js",
+      "lineRange": [
+        6,
+        28
+      ],
+      "summary": "Kiểm thử fixture trong bộ kiểm thử tương ứng.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:tests/ui_journey_test.js",
+      "type": "file",
+      "name": "ui_journey_test.js",
+      "filePath": "tests/ui_journey_test.js",
+      "summary": "Kiểm thử trạng thái hành trình sự kiện và retry ở UI.",
+      "tags": [
+        "test",
+        "kiểm-thử",
+        "homesentinel"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:tests/ui_journey_test.js:fixture",
+      "type": "function",
+      "name": "fixture",
+      "filePath": "tests/ui_journey_test.js",
+      "lineRange": [
+        7,
+        29
+      ],
+      "summary": "Kiểm thử fixture trong bộ kiểm thử tương ứng.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:wwwroot/app.js",
+      "type": "file",
+      "name": "app.js",
+      "filePath": "wwwroot/app.js",
+      "summary": "Điều khiển đăng nhập, dashboard, sự kiện demo, camera điện thoại và hành trình xử lý.",
+      "tags": [
+        "code",
+        "homesentinel",
+        "architecture"
+      ],
+      "complexity": "complex"
+    },
+    {
+      "id": "function:wwwroot/app.js:loginUser",
+      "type": "function",
+      "name": "loginUser",
+      "filePath": "wwwroot/app.js",
+      "lineRange": [
+        8,
+        34
+      ],
+      "summary": "Mở đăng nhập và lưu phiên trong tab.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:wwwroot/app.js:api",
+      "type": "function",
+      "name": "api",
+      "filePath": "wwwroot/app.js",
+      "lineRange": [
+        39,
+        51
+      ],
+      "summary": "Gửi request API có xác thực và xử lý phản hồi.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:wwwroot/app.js:loadIncidents",
+      "type": "function",
+      "name": "loadIncidents",
+      "filePath": "wwwroot/app.js",
+      "lineRange": [
+        65,
+        81
+      ],
+      "summary": "Đọc và phân trang lịch sử camera.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:wwwroot/app.js:refreshJourney",
+      "type": "function",
+      "name": "refreshJourney",
+      "filePath": "wwwroot/app.js",
+      "lineRange": [
+        117,
+        161
+      ],
+      "summary": "Theo dõi trạng thái outbox, worker và enrichment.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:wwwroot/app.js:startPhoneCamera",
+      "type": "function",
+      "name": "startPhoneCamera",
+      "filePath": "wwwroot/app.js",
+      "lineRange": [
+        181,
+        210
+      ],
+      "summary": "Mở camera demo và phát hiện chuyển động cục bộ.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:wwwroot/guard.js",
+      "type": "file",
+      "name": "guard.js",
+      "filePath": "wwwroot/guard.js",
+      "summary": "Nhận diện người tại browser, phân tích chuyển động và gửi JPEG qua API guard.",
+      "tags": [
+        "code",
+        "homesentinel",
+        "camera"
+      ],
+      "complexity": "complex"
+    },
+    {
+      "id": "function:wwwroot/guard.js:renderGuardControls",
+      "type": "function",
+      "name": "renderGuardControls",
+      "filePath": "wwwroot/guard.js",
+      "lineRange": [
+        21,
+        30
+      ],
+      "summary": "Đồng bộ trạng thái nút và nhãn canh phòng.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:wwwroot/guard.js:refreshGuardSettings",
+      "type": "function",
+      "name": "refreshGuardSettings",
+      "filePath": "wwwroot/guard.js",
+      "lineRange": [
+        36,
+        45
+      ],
+      "summary": "Đọc cấu hình email và trạng thái gửi.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:wwwroot/guard.js:beepGuard",
+      "type": "function",
+      "name": "beepGuard",
+      "filePath": "wwwroot/guard.js",
+      "lineRange": [
+        64,
+        75
+      ],
+      "summary": "beepGuard: Nhận diện người tại browser, phân tích chuyển động và gửi JPEG qua API guard.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:wwwroot/guard.js:stopGuardStream",
+      "type": "function",
+      "name": "stopGuardStream",
+      "filePath": "wwwroot/guard.js",
+      "lineRange": [
+        82,
+        93
+      ],
+      "summary": "Dừng camera và dọn trạng thái guard.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:wwwroot/guard.js:triggerGuard",
+      "type": "function",
+      "name": "triggerGuard",
+      "filePath": "wwwroot/guard.js",
+      "lineRange": [
+        108,
+        117
+      ],
+      "summary": "Gửi ảnh cảnh báo và cập nhật trạng thái giao diện.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:wwwroot/guard.js:guardSample",
+      "type": "function",
+      "name": "guardSample",
+      "filePath": "wwwroot/guard.js",
+      "lineRange": [
+        127,
+        194
+      ],
+      "summary": "Lấy mẫu webcam, nhận diện người và gửi ảnh khi cần.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:wwwroot/guard.js:startGuardCamera",
+      "type": "function",
+      "name": "startGuardCamera",
+      "filePath": "wwwroot/guard.js",
+      "lineRange": [
+        196,
+        229
+      ],
+      "summary": "Kiểm tra quyền, tải model và khởi động camera guard.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:wwwroot/guard.js:checkGuardSchedule",
+      "type": "function",
+      "name": "checkGuardSchedule",
+      "filePath": "wwwroot/guard.js",
+      "lineRange": [
+        246,
+        259
+      ],
+      "summary": "Khởi động hoặc dừng guard theo khung giờ hiển thị.",
+      "tags": [
+        "function",
+        "homesentinel",
+        "thực-thi"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:wwwroot/index.html",
+      "type": "file",
+      "name": "index.html",
+      "filePath": "wwwroot/index.html",
+      "summary": "Định nghĩa giao diện dashboard, camera guard, công cụ demo và đăng nhập.",
+      "tags": [
+        "markup",
+        "homesentinel",
+        "architecture"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "file:wwwroot/manifest.webmanifest",
+      "type": "file",
+      "name": "manifest.webmanifest",
+      "filePath": "wwwroot/manifest.webmanifest",
+      "summary": "Khai báo tên, icon và hành vi cài ứng dụng web PWA.",
+      "tags": [
+        "code",
+        "homesentinel",
+        "architecture"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:wwwroot/style.css",
+      "type": "file",
+      "name": "style.css",
+      "filePath": "wwwroot/style.css",
+      "summary": "Định nghĩa bố cục, màu sắc và responsive cho giao diện web.",
+      "tags": [
+        "markup",
+        "homesentinel",
+        "architecture"
+      ],
+      "complexity": "complex"
+    },
+    {
+      "id": "file:wwwroot/sw.js",
+      "type": "file",
+      "name": "sw.js",
+      "filePath": "wwwroot/sw.js",
+      "summary": "Cache shell PWA và bỏ qua cache đối với API riêng tư.",
+      "tags": [
+        "code",
+        "homesentinel",
+        "architecture"
+      ],
+      "complexity": "simple"
+    }
+  ],
+  "edges": [
+    {
+      "source": "file:tests/auth_client.py",
+      "target": "function:tests/auth_client.py:clear_login_quotas",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:tests/authz_integration.py",
+      "target": "function:tests/authz_integration.py:request",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:tests/authz_integration.py",
+      "target": "file:tests/auth_client.py",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:tests/gateway_integration.py",
+      "target": "file:tests/auth_client.py",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:tests/home_integration.py",
+      "target": "function:tests/home_integration.py:send",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:tests/home_integration.py",
+      "target": "file:tests/auth_client.py",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:tests/journey_integration.py",
+      "target": "file:tests/auth_client.py",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:tests/phone_camera_integration.py",
+      "target": "file:tests/auth_client.py",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:tests/phone_https_integration.py",
+      "target": "file:tests/auth_client.py",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:tests/quota_integration.py",
+      "target": "function:tests/quota_integration.py:request",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:tests/quota_integration.py",
+      "target": "file:tests/auth_client.py",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:tests/vehicle_integration.py",
+      "target": "function:tests/vehicle_integration.py:request",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:tests/vehicle_integration.py",
+      "target": "file:tests/auth_client.py",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "service:Dockerfile",
+      "target": "service:Dockerfile:build",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "service:Dockerfile",
+      "target": "service:Dockerfile:aspnet",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "service:Dockerfile",
+      "target": "file:Program.cs",
+      "type": "deploys",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "pipeline:.github/workflows/ci.yml",
+      "target": "service:Dockerfile",
+      "type": "depends_on",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "pipeline:.github/workflows/ci.yml",
+      "target": "file:tests/home_integration.py",
+      "type": "triggers",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "service:compose.yaml",
+      "target": "service:compose.yaml:postgres",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "service:compose.yaml",
+      "target": "service:compose.yaml:redis",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "service:compose.yaml",
+      "target": "service:compose.yaml:kafka",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "service:compose.yaml",
+      "target": "service:compose.yaml:topic-init",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "service:compose.yaml",
+      "target": "service:compose.yaml:gateway",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "service:compose.yaml",
+      "target": "service:compose.yaml:api",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "service:compose.yaml",
+      "target": "service:compose.yaml:edge",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "service:compose.yaml",
+      "target": "service:compose.yaml:worker",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "service:compose.yaml",
+      "target": "service:compose.yaml:prometheus",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "service:compose.yaml",
+      "target": "service:compose.yaml:jaeger",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "service:compose.yaml",
+      "target": "service:compose.yaml:grafana",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "service:compose.yaml",
+      "target": "service:compose.yaml:kafka-exporter",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "service:compose.yaml",
+      "target": "service:compose.yaml:postgres-exporter-init",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "service:compose.yaml",
+      "target": "service:compose.yaml:postgres-exporter",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "service:compose.yaml",
+      "target": "service:compose.yaml:redis-exporter",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "service:compose.yaml",
+      "target": "service:compose.yaml:nginx-exporter",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "service:deploy/kubernetes/local.json",
+      "target": "resource:deploy/kubernetes/local.json:ConfigMap-homesentinel-config",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "service:deploy/kubernetes/local.json",
+      "target": "resource:deploy/kubernetes/local.json:Deployment-postgres",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "service:deploy/kubernetes/local.json",
+      "target": "resource:deploy/kubernetes/local.json:Service-postgres",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "service:deploy/kubernetes/local.json",
+      "target": "resource:deploy/kubernetes/local.json:Deployment-redis",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "service:deploy/kubernetes/local.json",
+      "target": "resource:deploy/kubernetes/local.json:Service-redis",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "service:deploy/kubernetes/local.json",
+      "target": "resource:deploy/kubernetes/local.json:Deployment-kafka",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "service:deploy/kubernetes/local.json",
+      "target": "resource:deploy/kubernetes/local.json:Service-kafka",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "service:deploy/kubernetes/local.json",
+      "target": "resource:deploy/kubernetes/local.json:Deployment-gateway",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "service:deploy/kubernetes/local.json",
+      "target": "resource:deploy/kubernetes/local.json:Service-gateway",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "service:deploy/kubernetes/local.json",
+      "target": "resource:deploy/kubernetes/local.json:Deployment-api",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "service:deploy/kubernetes/local.json",
+      "target": "resource:deploy/kubernetes/local.json:Service-api",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "service:deploy/kubernetes/local.json",
+      "target": "resource:deploy/kubernetes/local.json:Deployment-worker",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "service:deploy/kubernetes/local.json",
+      "target": "resource:deploy/kubernetes/local.json:Service-worker",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "document:deploy/kubernetes/README.md",
+      "target": "service:deploy/kubernetes/local.json",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:docs/architecture-walkthrough-vi.md",
+      "target": "document:docs/architecture.md",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "file:Gateway.cs",
+      "target": "class:Gateway.cs:GatewayState",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:Gateway.cs",
+      "target": "class:Gateway.cs:GatewayStore",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:Gateway.cs",
+      "target": "class:Gateway.cs:GatewayProxy",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:Gateway.cs",
+      "target": "function:Gateway.cs:Run",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:Gateway.cs",
+      "target": "function:Gateway.cs:ExecuteAsync",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:GuardCamera.cs",
+      "target": "class:GuardCamera.cs:GuardEmails",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:GuardCamera.cs",
+      "target": "class:GuardCamera.cs:GuardSettings",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:GuardCamera.cs",
+      "target": "class:GuardCamera.cs:GuardMailer",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:GuardCamera.cs",
+      "target": "class:GuardCamera.cs:GuardCameraEndpoints",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:GuardCamera.cs",
+      "target": "function:GuardCamera.cs:Send",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:GuardCamera.cs",
+      "target": "function:GuardCamera.cs:MapGuardCamera",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:GuardCamera.cs",
+      "target": "function:GuardCamera.cs:SendPhoto",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:HomeSecurity.cs",
+      "target": "class:HomeSecurity.cs:HomeEndpoints",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:HomeSecurity.cs",
+      "target": "class:HomeSecurity.cs:HomeSecurity",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:HomeSecurity.cs",
+      "target": "function:HomeSecurity.cs:MapHomeSecurity",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:HomeSecurity.cs",
+      "target": "function:HomeSecurity.cs:Initialize",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:HomeSecurity.cs",
+      "target": "function:HomeSecurity.cs:Snapshot",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:HomeSecurity.cs",
+      "target": "function:HomeSecurity.cs:Incidents",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:HomeSecurity.cs",
+      "target": "function:HomeSecurity.cs:Process",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:Identity.cs",
+      "target": "class:Identity.cs:IdentityStore",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:Identity.cs",
+      "target": "class:Identity.cs:IdentityEndpoints",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:Identity.cs",
+      "target": "function:Identity.cs:Initialize",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:Identity.cs",
+      "target": "function:Identity.cs:Login",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:Identity.cs",
+      "target": "function:Identity.cs:MapIdentity",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:Observability.cs",
+      "target": "class:Observability.cs:Observability",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:Observability.cs",
+      "target": "function:Observability.cs:Render",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:Observability.cs",
+      "target": "function:Observability.cs:ConfigureTelemetry",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:Observability.cs",
+      "target": "function:Observability.cs:Configure",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:Program.cs",
+      "target": "class:Program.cs:Producer",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:Program.cs",
+      "target": "class:Program.cs:Database",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:Quota.cs",
+      "target": "class:Quota.cs:DistributedQuota",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:Quota.cs",
+      "target": "function:Quota.cs:IsAuthVersionCurrentAsync",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:Quota.cs",
+      "target": "function:Quota.cs:ConsumeAsync",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:VehicleEnrichment.cs",
+      "target": "class:VehicleEnrichment.cs:VehicleEnrichmentStore",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:VehicleEnrichment.cs",
+      "target": "function:VehicleEnrichment.cs:Get",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:VehicleEnrichment.cs",
+      "target": "function:VehicleEnrichment.cs:ProcessNext",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:VehicleEnrichment.cs",
+      "target": "function:VehicleEnrichment.cs:MapVehicleEnrichment",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:GuardCamera.cs",
+      "target": "file:Quota.cs",
+      "type": "related",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "file:mac-guard/GuardMail.swift",
+      "target": "class:mac-guard/GuardMail.swift:GuardMailConfig",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/GuardMail.swift",
+      "target": "class:mac-guard/GuardMail.swift:GuardMailStore",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/GuardMail.swift",
+      "target": "class:mac-guard/GuardMail.swift:GuardMailReason",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/GuardMail.swift",
+      "target": "class:mac-guard/GuardMail.swift:GuardMailer",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/GuardMail.swift",
+      "target": "function:mac-guard/GuardMail.swift:make",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/GuardMail.swift",
+      "target": "function:mac-guard/GuardMail.swift:save",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/GuardMail.swift",
+      "target": "function:mac-guard/GuardMail.swift:importBootstrapIfPresent",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/GuardMail.swift",
+      "target": "function:mac-guard/GuardMail.swift:password",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/GuardMail.swift",
+      "target": "function:mac-guard/GuardMail.swift:setPassword",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/GuardMail.swift",
+      "target": "function:mac-guard/GuardMail.swift:mime",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/GuardMail.swift",
+      "target": "function:mac-guard/GuardMail.swift:send",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/GuardZone.swift",
+      "target": "class:mac-guard/GuardZone.swift:GuardZone",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/GuardZone.swift",
+      "target": "function:mac-guard/GuardZone.swift:moved",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/HomeSentinelGuard.swift",
+      "target": "class:mac-guard/HomeSentinelGuard.swift:ZonePreviewView",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/HomeSentinelGuard.swift",
+      "target": "class:mac-guard/HomeSentinelGuard.swift:PreviewPhotoDelegate",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/HomeSentinelGuard.swift",
+      "target": "class:mac-guard/HomeSentinelGuard.swift:HomeSentinelGuard",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/HomeSentinelGuard.swift",
+      "target": "function:mac-guard/HomeSentinelGuard.swift:ZonePreviewView.init",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/HomeSentinelGuard.swift",
+      "target": "function:mac-guard/HomeSentinelGuard.swift:applicationDidFinishLaunching",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/HomeSentinelGuard.swift",
+      "target": "function:mac-guard/HomeSentinelGuard.swift:makeWindow",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/HomeSentinelGuard.swift",
+      "target": "function:mac-guard/HomeSentinelGuard.swift:refreshWindowState",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/HomeSentinelGuard.swift",
+      "target": "function:mac-guard/HomeSentinelGuard.swift:refreshScheduleUI",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/HomeSentinelGuard.swift",
+      "target": "function:mac-guard/HomeSentinelGuard.swift:toggleSchedule",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/HomeSentinelGuard.swift",
+      "target": "function:mac-guard/HomeSentinelGuard.swift:turnOffSchedule",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/HomeSentinelGuard.swift",
+      "target": "function:mac-guard/HomeSentinelGuard.swift:checkSchedule",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/HomeSentinelGuard.swift",
+      "target": "function:mac-guard/HomeSentinelGuard.swift:showPreview",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/HomeSentinelGuard.swift",
+      "target": "function:mac-guard/HomeSentinelGuard.swift:openPreview",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/HomeSentinelGuard.swift",
+      "target": "function:mac-guard/HomeSentinelGuard.swift:sendPreviewPhoto",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/HomeSentinelGuard.swift",
+      "target": "function:mac-guard/HomeSentinelGuard.swift:writeDiagnostics",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/HomeSentinelGuard.swift",
+      "target": "function:mac-guard/HomeSentinelGuard.swift:editMailSettings",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/HomeSentinelGuard.swift",
+      "target": "function:mac-guard/HomeSentinelGuard.swift:testMail",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/HomeSentinelGuard.swift",
+      "target": "function:mac-guard/HomeSentinelGuard.swift:beginGuard",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/HomeSentinelGuard.swift",
+      "target": "function:mac-guard/HomeSentinelGuard.swift:startCapture",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/HomeSentinelGuard.swift",
+      "target": "function:mac-guard/HomeSentinelGuard.swift:captureOutput",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/HomeSentinelGuard.swift",
+      "target": "function:mac-guard/HomeSentinelGuard.swift:lockMac",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/HomeSentinelGuard.swift",
+      "target": "function:mac-guard/HomeSentinelGuard.swift:checkCamera",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/HomeSentinelGuard.swift",
+      "target": "function:mac-guard/HomeSentinelGuard.swift:sendAlert",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/HomeSentinelGuard.swift",
+      "target": "function:mac-guard/HomeSentinelGuard.swift:startAlarm",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/HomeSentinelGuard.swift",
+      "target": "function:mac-guard/HomeSentinelGuard.swift:stopCapture",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:scripts/cache_benchmark.py",
+      "target": "class:scripts/cache_benchmark.py:Client",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:scripts/http_scale.js",
+      "target": "function:scripts/http_scale.js:setup",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:scripts/http_scale.js",
+      "target": "function:scripts/http_scale.js:eventPayload",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/HomeSentinelGuard.swift",
+      "target": "file:mac-guard/GuardMail.swift",
+      "type": "depends_on",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:mac-guard/HomeSentinelGuard.swift",
+      "target": "file:mac-guard/GuardZone.swift",
+      "type": "depends_on",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:mac-guard/HomeSentinelGuard.swift",
+      "target": "file:mac-guard/GuardSchedule.swift",
+      "type": "depends_on",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:mac-guard/HomeSentinelGuard.swift",
+      "target": "file:mac-guard/GuardMailStatus.swift",
+      "type": "depends_on",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:scripts/load_test.py",
+      "target": "function:scripts/load_test.py:send",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:scripts/phone_https.py",
+      "target": "class:scripts/phone_https.py:Proxy",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:tests/HomeSentinel.Tests/DomainTests.cs",
+      "target": "class:tests/HomeSentinel.Tests/DomainTests.cs:DomainTests",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:tests/HomeSentinel.Tests/GuardSettingsTests.cs",
+      "target": "class:tests/HomeSentinel.Tests/GuardSettingsTests.cs:GuardSettingsTests",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:tests/HomeSentinel.Tests/GuardSettingsTests.cs",
+      "target": "function:tests/HomeSentinel.Tests/GuardSettingsTests.cs:RecipientIsScopedToHousehold",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:tests/HomeSentinel.Tests/HomeStoreTests.cs",
+      "target": "class:tests/HomeSentinel.Tests/HomeStoreTests.cs:HomeStoreTests",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:tests/HomeSentinel.Tests/HomeStoreTests.cs",
+      "target": "function:tests/HomeSentinel.Tests/HomeStoreTests.cs:RulesTimelineReviewAndOfflineAlertsStayTenantScoped",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:tests/HomeSentinel.Tests/IdentityTests.cs",
+      "target": "class:tests/HomeSentinel.Tests/IdentityTests.cs:IdentityTests",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:tests/HomeSentinel.Tests/IdentityTests.cs",
+      "target": "function:tests/HomeSentinel.Tests/IdentityTests.cs:MembershipChangesInvalidateTokensAndFailedProvisioningRollsBack",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:tests/HomeSentinel.Tests/VehicleStoreTests.cs",
+      "target": "class:tests/HomeSentinel.Tests/VehicleStoreTests.cs:VehicleStoreTests",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:tests/HomeSentinel.Tests/VehicleStoreTests.cs",
+      "target": "function:tests/HomeSentinel.Tests/VehicleStoreTests.cs:CompletesOnceCachesOnlyFinishedResultsAndIsolatesTenants",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:tests/HomeSentinel.Tests/VehicleStoreTests.cs",
+      "target": "function:tests/HomeSentinel.Tests/VehicleStoreTests.cs:DuplicateDeliveryCreatesOneEventAndOneEnrichmentJob",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:tests/HomeSentinel.Tests/VehicleStoreTests.cs",
+      "target": "function:tests/HomeSentinel.Tests/VehicleStoreTests.cs:FailedJobBacksOffDoesNotBlockOtherJobsAndEventuallyFails",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:tests/HomeSentinel.Tests/VehicleStoreTests.cs",
+      "target": "function:tests/HomeSentinel.Tests/VehicleStoreTests.cs:CacheAdmissionIsBoundedUnderConcurrentWrites",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:tests/guard_camera_test.js",
+      "target": "class:tests/guard_camera_test.js:AudioContext",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:tests/mac_guard_mail_status_test.swift",
+      "target": "function:tests/mac_guard_mail_status_test.swift:main",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:tests/mac_guard_mail_test.swift",
+      "target": "class:tests/mac_guard_mail_test.swift:GuardMailTest",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:tests/mac_guard_mail_test.swift",
+      "target": "function:tests/mac_guard_mail_test.swift:main",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:tests/mac_guard_zone_test.swift",
+      "target": "function:tests/mac_guard_zone_test.swift:main",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:tests/ui_auth_test.js",
+      "target": "function:tests/ui_auth_test.js:fixture",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:tests/ui_journey_test.js",
+      "target": "function:tests/ui_journey_test.js:fixture",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:wwwroot/app.js",
+      "target": "function:wwwroot/app.js:loginUser",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:wwwroot/app.js",
+      "target": "function:wwwroot/app.js:api",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:wwwroot/app.js",
+      "target": "function:wwwroot/app.js:loadIncidents",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:wwwroot/app.js",
+      "target": "function:wwwroot/app.js:refreshJourney",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:wwwroot/app.js",
+      "target": "function:wwwroot/app.js:startPhoneCamera",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:wwwroot/guard.js",
+      "target": "function:wwwroot/guard.js:renderGuardControls",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:wwwroot/guard.js",
+      "target": "function:wwwroot/guard.js:refreshGuardSettings",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:wwwroot/guard.js",
+      "target": "function:wwwroot/guard.js:beepGuard",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:wwwroot/guard.js",
+      "target": "function:wwwroot/guard.js:stopGuardStream",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:wwwroot/guard.js",
+      "target": "function:wwwroot/guard.js:triggerGuard",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:wwwroot/guard.js",
+      "target": "function:wwwroot/guard.js:guardSample",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:wwwroot/guard.js",
+      "target": "function:wwwroot/guard.js:startGuardCamera",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:wwwroot/guard.js",
+      "target": "function:wwwroot/guard.js:checkGuardSchedule",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:mac-guard/GuardMailStatus.swift",
+      "target": "file:tests/mac_guard_mail_status_test.swift",
+      "type": "tested_by",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "file:mac-guard/GuardMail.swift",
+      "target": "file:tests/mac_guard_mail_test.swift",
+      "type": "tested_by",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "file:mac-guard/GuardSchedule.swift",
+      "target": "file:tests/mac_guard_schedule_test.swift",
+      "type": "tested_by",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "file:mac-guard/GuardZone.swift",
+      "target": "file:tests/mac_guard_zone_test.swift",
+      "type": "tested_by",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "file:wwwroot/guard.js",
+      "target": "file:GuardCamera.cs",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:Identity.cs",
+      "target": "file:tests/HomeSentinel.Tests/IdentityTests.cs",
+      "type": "tested_by",
+      "direction": "forward",
+      "weight": 0.5,
+      "description": "Path-based pairing (deterministic)"
+    }
+  ],
+  "layers": [
+    {
+      "id": "layer:web",
+      "name": "Web và camera trình duyệt",
+      "description": "Giao diện PWA, nhận diện người cục bộ, camera demo và gửi ảnh qua API.",
+      "nodeIds": [
+        "file:wwwroot/app.js",
+        "file:wwwroot/guard.js",
+        "file:wwwroot/index.html",
+        "file:wwwroot/manifest.webmanifest",
+        "file:wwwroot/style.css",
+        "file:wwwroot/sw.js"
+      ]
+    },
+    {
+      "id": "layer:mac",
+      "name": "Ứng dụng canh phòng Mac",
+      "description": "AVFoundation, Vision, vùng theo dõi, lịch, Keychain và gửi Gmail độc lập.",
+      "nodeIds": [
+        "file:mac-guard/GuardMail.swift",
+        "file:mac-guard/GuardMailStatus.swift",
+        "file:mac-guard/GuardSchedule.swift",
+        "file:mac-guard/GuardZone.swift",
+        "file:mac-guard/HomeSentinelGuard.swift",
+        "config:mac-guard/Info.plist"
+      ]
+    },
+    {
+      "id": "layer:api",
+      "name": "API, danh tính và guard",
+      "description": "Khởi tạo ứng dụng, xác thực tenant, quota, giám sát và endpoint ảnh qua SMTP.",
+      "nodeIds": [
+        "config:HomeSentinel.csproj",
+        "file:GuardCamera.cs",
+        "file:Identity.cs",
+        "file:Observability.cs",
+        "file:Program.cs",
+        "file:Quota.cs"
+      ]
+    },
+    {
+      "id": "layer:events",
+      "name": "Xử lý sự kiện và enrichment",
+      "description": "Gateway outbox, Kafka worker, quy tắc gia đình và enrichment xe giả lập.",
+      "nodeIds": [
+        "file:Gateway.cs",
+        "file:HomeRules.cs",
+        "file:HomeSecurity.cs",
+        "file:VehicleEnrichment.cs"
+      ]
+    },
+    {
+      "id": "layer:infra",
+      "name": "Hạ tầng và triển khai",
+      "description": "Docker Compose, Kubernetes, reverse proxy, quan sát và CI phục vụ triển khai demo.",
+      "nodeIds": [
+        "config:.dockerignore",
+        "service:Dockerfile",
+        "service:Dockerfile:build",
+        "service:Dockerfile:aspnet",
+        "pipeline:.github/workflows/ci.yml",
+        "config:compose.phone.yaml",
+        "config:compose.scale.yaml",
+        "service:compose.yaml",
+        "service:compose.yaml:postgres",
+        "service:compose.yaml:redis",
+        "service:compose.yaml:kafka",
+        "service:compose.yaml:topic-init",
+        "service:compose.yaml:gateway",
+        "service:compose.yaml:api",
+        "service:compose.yaml:edge",
+        "service:compose.yaml:worker",
+        "service:compose.yaml:prometheus",
+        "service:compose.yaml:jaeger",
+        "service:compose.yaml:grafana",
+        "service:compose.yaml:kafka-exporter",
+        "service:compose.yaml:postgres-exporter-init",
+        "service:compose.yaml:postgres-exporter",
+        "service:compose.yaml:redis-exporter",
+        "service:compose.yaml:nginx-exporter",
+        "service:deploy/kubernetes/kustomization.yaml",
+        "service:deploy/kubernetes/local.json",
+        "resource:deploy/kubernetes/local.json:ConfigMap-homesentinel-config",
+        "resource:deploy/kubernetes/local.json:Deployment-postgres",
+        "resource:deploy/kubernetes/local.json:Service-postgres",
+        "resource:deploy/kubernetes/local.json:Deployment-redis",
+        "resource:deploy/kubernetes/local.json:Service-redis",
+        "resource:deploy/kubernetes/local.json:Deployment-kafka",
+        "resource:deploy/kubernetes/local.json:Service-kafka",
+        "resource:deploy/kubernetes/local.json:Deployment-gateway",
+        "resource:deploy/kubernetes/local.json:Service-gateway",
+        "resource:deploy/kubernetes/local.json:Deployment-api",
+        "resource:deploy/kubernetes/local.json:Service-api",
+        "resource:deploy/kubernetes/local.json:Deployment-worker",
+        "resource:deploy/kubernetes/local.json:Service-worker",
+        "config:deploy/observability/grafana/dashboards/homesentinel.json",
+        "config:deploy/observability/grafana/provisioning/dashboards/homesentinel.yml",
+        "config:deploy/observability/grafana/provisioning/datasources/prometheus.yml",
+        "file:deploy/observability/postgres-exporter-init.sh",
+        "config:deploy/observability/prometheus/alerts.yml",
+        "config:deploy/observability/prometheus/prometheus.yml",
+        "file:deploy/phone/Caddyfile",
+        "file:deploy/scale/nginx.conf"
+      ],
+      "containerLabels": [
+        {
+          "name": "Build và CI",
+          "nodeIds": [
+            "config:.dockerignore",
+            "service:Dockerfile",
+            "service:Dockerfile:build",
+            "service:Dockerfile:aspnet",
+            "pipeline:.github/workflows/ci.yml"
+          ]
+        },
+        {
+          "name": "Docker Compose",
+          "nodeIds": [
+            "config:compose.phone.yaml",
+            "config:compose.scale.yaml",
+            "service:compose.yaml",
+            "service:compose.yaml:postgres",
+            "service:compose.yaml:redis",
+            "service:compose.yaml:kafka",
+            "service:compose.yaml:topic-init",
+            "service:compose.yaml:gateway",
+            "service:compose.yaml:api",
+            "service:compose.yaml:edge",
+            "service:compose.yaml:worker",
+            "service:compose.yaml:prometheus",
+            "service:compose.yaml:jaeger",
+            "service:compose.yaml:grafana",
+            "service:compose.yaml:kafka-exporter",
+            "service:compose.yaml:postgres-exporter-init",
+            "service:compose.yaml:postgres-exporter",
+            "service:compose.yaml:redis-exporter",
+            "service:compose.yaml:nginx-exporter"
+          ]
+        },
+        {
+          "name": "Kubernetes",
+          "nodeIds": [
+            "service:deploy/kubernetes/kustomization.yaml",
+            "service:deploy/kubernetes/local.json",
+            "resource:deploy/kubernetes/local.json:ConfigMap-homesentinel-config",
+            "resource:deploy/kubernetes/local.json:Deployment-postgres",
+            "resource:deploy/kubernetes/local.json:Service-postgres",
+            "resource:deploy/kubernetes/local.json:Deployment-redis",
+            "resource:deploy/kubernetes/local.json:Service-redis",
+            "resource:deploy/kubernetes/local.json:Deployment-kafka",
+            "resource:deploy/kubernetes/local.json:Service-kafka",
+            "resource:deploy/kubernetes/local.json:Deployment-gateway",
+            "resource:deploy/kubernetes/local.json:Service-gateway",
+            "resource:deploy/kubernetes/local.json:Deployment-api",
+            "resource:deploy/kubernetes/local.json:Service-api",
+            "resource:deploy/kubernetes/local.json:Deployment-worker",
+            "resource:deploy/kubernetes/local.json:Service-worker"
+          ]
+        },
+        {
+          "name": "Giám sát",
+          "nodeIds": [
+            "config:deploy/observability/grafana/dashboards/homesentinel.json",
+            "config:deploy/observability/grafana/provisioning/dashboards/homesentinel.yml",
+            "config:deploy/observability/grafana/provisioning/datasources/prometheus.yml",
+            "file:deploy/observability/postgres-exporter-init.sh",
+            "config:deploy/observability/prometheus/alerts.yml",
+            "config:deploy/observability/prometheus/prometheus.yml"
+          ]
+        },
+        {
+          "name": "Proxy mạng",
+          "nodeIds": [
+            "file:deploy/phone/Caddyfile",
+            "file:deploy/scale/nginx.conf"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "layer:tests",
+      "name": "Kiểm thử",
+      "description": "Các kiểm thử tự động và integration cho API, UI, guard và dữ liệu tenant.",
+      "nodeIds": [
+        "file:tests/auth_client.py",
+        "file:tests/authz_integration.py",
+        "file:tests/gateway_integration.py",
+        "file:tests/home_integration.py",
+        "file:tests/journey_integration.py",
+        "file:tests/phone_camera_integration.py",
+        "file:tests/phone_https_integration.py",
+        "file:tests/quota_integration.py",
+        "file:tests/vehicle_integration.py",
+        "file:tests/HomeSentinel.Tests/DomainTests.cs",
+        "file:tests/HomeSentinel.Tests/GuardSettingsTests.cs",
+        "config:tests/HomeSentinel.Tests/HomeSentinel.Tests.csproj",
+        "file:tests/HomeSentinel.Tests/HomeStoreTests.cs",
+        "file:tests/HomeSentinel.Tests/IdentityTests.cs",
+        "file:tests/HomeSentinel.Tests/VehicleStoreTests.cs",
+        "file:tests/guard_camera_test.js",
+        "file:tests/mac_guard_mail_status_test.swift",
+        "file:tests/mac_guard_mail_test.swift",
+        "file:tests/mac_guard_schedule_test.swift",
+        "file:tests/mac_guard_zone_test.swift",
+        "file:tests/metrics_integration.py",
+        "file:tests/pwa_shell_test.js",
+        "file:tests/ui_auth_test.js",
+        "file:tests/ui_journey_test.js"
+      ],
+      "containerLabels": [
+        {
+          "name": "Kiểm thử tích hợp",
+          "nodeIds": [
+            "file:tests/auth_client.py",
+            "file:tests/authz_integration.py",
+            "file:tests/gateway_integration.py",
+            "file:tests/home_integration.py",
+            "file:tests/journey_integration.py",
+            "file:tests/phone_camera_integration.py",
+            "file:tests/phone_https_integration.py",
+            "file:tests/quota_integration.py",
+            "file:tests/vehicle_integration.py",
+            "file:tests/metrics_integration.py"
+          ]
+        },
+        {
+          "name": "Kiểm thử .NET",
+          "nodeIds": [
+            "file:tests/HomeSentinel.Tests/DomainTests.cs",
+            "file:tests/HomeSentinel.Tests/GuardSettingsTests.cs",
+            "config:tests/HomeSentinel.Tests/HomeSentinel.Tests.csproj",
+            "file:tests/HomeSentinel.Tests/HomeStoreTests.cs",
+            "file:tests/HomeSentinel.Tests/IdentityTests.cs",
+            "file:tests/HomeSentinel.Tests/VehicleStoreTests.cs"
+          ]
+        },
+        {
+          "name": "Kiểm thử trình duyệt",
+          "nodeIds": [
+            "file:tests/guard_camera_test.js",
+            "file:tests/pwa_shell_test.js",
+            "file:tests/ui_auth_test.js",
+            "file:tests/ui_journey_test.js"
+          ]
+        },
+        {
+          "name": "Kiểm thử Mac",
+          "nodeIds": [
+            "file:tests/mac_guard_mail_status_test.swift",
+            "file:tests/mac_guard_mail_test.swift",
+            "file:tests/mac_guard_schedule_test.swift",
+            "file:tests/mac_guard_zone_test.swift"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "layer:operations",
+      "name": "Vận hành và đo kiểm",
+      "description": "Script dựng app Mac, đóng gói, chạy proxy và workload benchmark.",
+      "nodeIds": [
+        "file:scripts/build_mac_guard.sh",
+        "file:scripts/install_mac_guard_quick_launch.sh",
+        "file:scripts/k8s_smoke.sh",
+        "file:scripts/package_mac_guard_dmg.sh",
+        "file:scripts/start_mac_guard_at_login.sh",
+        "file:scripts/vehicle_stage_metrics.sql",
+        "file:scripts/cache_benchmark.py",
+        "file:scripts/http_scale.js",
+        "file:scripts/load_test.py",
+        "file:scripts/phone_https.py",
+        "file:scripts/set_guard_smtp_password.py",
+        "file:scripts/vehicle_benchmark.py"
+      ],
+      "containerLabels": [
+        {
+          "name": "Đóng gói app Mac",
+          "nodeIds": [
+            "file:scripts/build_mac_guard.sh",
+            "file:scripts/install_mac_guard_quick_launch.sh",
+            "file:scripts/package_mac_guard_dmg.sh",
+            "file:scripts/start_mac_guard_at_login.sh"
+          ]
+        },
+        {
+          "name": "Tiện ích vận hành",
+          "nodeIds": [
+            "file:scripts/k8s_smoke.sh",
+            "file:scripts/phone_https.py",
+            "file:scripts/set_guard_smtp_password.py"
+          ]
+        },
+        {
+          "name": "Đo tải và xe",
+          "nodeIds": [
+            "file:scripts/vehicle_stage_metrics.sql",
+            "file:scripts/cache_benchmark.py",
+            "file:scripts/http_scale.js",
+            "file:scripts/load_test.py",
+            "file:scripts/vehicle_benchmark.py"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "layer:docs",
+      "name": "Tài liệu dự án",
+      "description": "Tài liệu kiến trúc, hướng dẫn vận hành, benchmark và quy tắc làm việc.",
+      "nodeIds": [
+        "document:AGENTS.md",
+        "document:CLAUDE.md",
+        "document:README.md",
+        "document:deploy/kubernetes/README.md",
+        "document:docs/architecture-walkthrough-vi.md",
+        "document:docs/architecture.md",
+        "document:docs/benchmark-local.md",
+        "document:docs/benchmark-vehicle-local.md",
+        "document:docs/engineering-workflow.md",
+        "document:docs/r62212-alignment.md",
+        "document:docs/system-design-100m.md"
+      ],
+      "containerLabels": [
+        {
+          "name": "Hướng dẫn dự án",
+          "nodeIds": [
+            "document:AGENTS.md",
+            "document:CLAUDE.md",
+            "document:README.md",
+            "document:docs/engineering-workflow.md"
+          ]
+        },
+        {
+          "name": "Kiến trúc và đề xuất",
+          "nodeIds": [
+            "document:docs/architecture-walkthrough-vi.md",
+            "document:docs/architecture.md",
+            "document:docs/r62212-alignment.md",
+            "document:docs/system-design-100m.md"
+          ]
+        },
+        {
+          "name": "Kết quả benchmark",
+          "nodeIds": [
+            "document:docs/benchmark-local.md",
+            "document:docs/benchmark-vehicle-local.md"
+          ]
+        }
+      ]
+    }
+  ],
+  "tour": [
+    {
+      "order": 1,
+      "title": "Toàn cảnh dự án",
+      "description": "Bắt đầu bằng README để hiểu mục tiêu demo và cách chạy. Sơ đồ kiến trúc phân biệt ba luồng: sự kiện Kafka, ảnh guard trên web và app Mac độc lập.",
+      "nodeIds": [
+        "document:README.md",
+        "document:docs/architecture.md"
+      ]
+    },
+    {
+      "order": 2,
+      "title": "Khởi tạo và hạ tầng",
+      "description": "Program.cs đăng ký API, worker và middleware, còn Compose ghép các tiến trình với PostgreSQL, Redis và Kafka. Cấu hình cục bộ giúp quan sát các luồng nhưng không chứng minh hệ thống có tính sẵn sàng cao.",
+      "nodeIds": [
+        "file:Program.cs",
+        "service:compose.yaml",
+        "service:Dockerfile"
+      ]
+    },
+    {
+      "order": 3,
+      "title": "Danh tính và tenant",
+      "description": "Sau khi nắm thành phần chạy, xem Identity và Quota để hiểu người dùng, tenant và giới hạn truy cập. Các endpoint phía sau dựa vào phiên và vai trò để xác định dữ liệu có thể đọc hoặc ghi.",
+      "nodeIds": [
+        "file:Identity.cs",
+        "file:Quota.cs",
+        "file:Program.cs"
+      ]
+    },
+    {
+      "order": 4,
+      "title": "Tạo sự kiện demo",
+      "description": "Giao diện web cho phép đăng nhập, tạo sự kiện mô phỏng và thử camera demo. Luồng này gửi metadata để theo dõi hành trình xử lý, không phải nhật ký ảnh của guard.",
+      "nodeIds": [
+        "file:wwwroot/index.html",
+        "file:wwwroot/app.js",
+        "document:docs/architecture-walkthrough-vi.md"
+      ]
+    },
+    {
+      "order": 5,
+      "title": "Gateway và outbox",
+      "description": "Từ sự kiện demo, gateway nhận yêu cầu và ghi outbox trong PostgreSQL trước khi publisher gửi đến Kafka. Đọc trạng thái pending và published để phân biệt lưu tại gateway với broker đã nhận.",
+      "nodeIds": [
+        "file:Gateway.cs",
+        "service:compose.yaml:gateway",
+        "service:compose.yaml:kafka"
+      ]
+    },
+    {
+      "order": 6,
+      "title": "Worker và quy tắc",
+      "description": "Sau gateway, HomeSecurity định nghĩa sự kiện và worker Kafka, còn HomeRules mô tả các điều kiện cảnh báo. Xem xử lý và commit để hiểu vì sao đã gửi Kafka vẫn chưa đồng nghĩa xử lý xong.",
+      "nodeIds": [
+        "file:HomeSecurity.cs",
+        "file:HomeRules.cs"
+      ]
+    },
+    {
+      "order": 7,
+      "title": "Enrichment xe giả lập",
+      "description": "VehicleEnrichment xử lý kết quả xe giả lập bằng PostgreSQL và cache Redis. Nhánh này mô tả dữ liệu mô phỏng, vì vậy không nên coi là nhận dạng biển số thật.",
+      "nodeIds": [
+        "file:VehicleEnrichment.cs",
+        "document:docs/architecture.md"
+      ]
+    },
+    {
+      "order": 8,
+      "title": "Canh phòng trên web",
+      "description": "Khác với event demo, guard.js nhận diện người ở trình duyệt và gửi ảnh JPEG qua API guard. GuardCamera kiểm tra tenant, giới hạn gửi và dùng SMTP để gửi email; đường ảnh này không qua outbox Kafka.",
+      "nodeIds": [
+        "file:wwwroot/guard.js",
+        "file:GuardCamera.cs",
+        "file:tests/guard_camera_test.js"
+      ]
+    },
+    {
+      "order": 9,
+      "title": "Canh phòng trên Mac",
+      "description": "Ứng dụng Mac điều khiển webcam, Vision, lịch và vùng cửa sổ. GuardMail dùng Keychain và gửi Gmail trực tiếp, nên cấu hình của app Mac là riêng với luồng API web.",
+      "nodeIds": [
+        "file:mac-guard/HomeSentinelGuard.swift",
+        "file:mac-guard/GuardZone.swift",
+        "file:mac-guard/GuardMail.swift",
+        "file:mac-guard/GuardSchedule.swift"
+      ]
+    },
+    {
+      "order": 10,
+      "title": "Kiểm thử và giới hạn",
+      "description": "Các kiểm thử guard dùng dữ liệu giả và CI chạy những bước kiểm tra đã cấu hình. Đọc hướng dẫn engineering để chọn kiểm thử phù hợp và tránh chạy các integration test thay đổi trạng thái trên dữ liệu đang dùng.",
+      "nodeIds": [
+        "file:tests/guard_camera_test.js",
+        "file:tests/mac_guard_zone_test.swift",
+        "pipeline:.github/workflows/ci.yml",
+        "document:docs/engineering-workflow.md"
+      ]
+    }
+  ]
+}

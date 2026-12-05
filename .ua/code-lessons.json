@@ -1,0 +1,1135 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-05T09:59:27.934610+00:00",
+  "files": {
+    "README.md": {
+      "overview": "Điểm bắt đầu mô tả cách chạy, kiến trúc và giới hạn của HomeSentinel. Đây là demo cục bộ, gồm nhiều đường camera và thông báo khác nhau.",
+      "sections": [
+        {
+          "title": "Khởi động cục bộ",
+          "lineRange": [
+            7,
+            32
+          ],
+          "explanation": "Phần này hướng dẫn khởi động Compose và kiểm tra API. Các dịch vụ dùng chung image ứng dụng, còn volume dữ liệu được giữ khi dừng thông thường.",
+          "tourOrder": 1
+        },
+        {
+          "title": "Luồng event và gateway",
+          "lineRange": [
+            33,
+            82
+          ],
+          "explanation": "Phần kiến trúc và demo mô tả event đi qua gateway, outbox, Kafka và worker. Các mốc Kafka nhận và worker xử lý được trình bày tách biệt.",
+          "tourOrder": 1
+        },
+        {
+          "title": "Camera và Mac guard",
+          "lineRange": [
+            83,
+            130
+          ],
+          "explanation": "Hai chế độ camera trên web và ứng dụng Mac được mô tả riêng. Web gửi ảnh qua API còn app Mac có cấu hình Gmail cục bộ và gửi trực tiếp.",
+          "tourOrder": 1
+        },
+        {
+          "title": "Kết nối và vận hành",
+          "lineRange": [
+            131,
+            227
+          ],
+          "explanation": "Các phần cuối mô tả thử điện thoại qua LAN, auth, quan sát, scale và enrichment giả lập. Các kết quả cục bộ không chứng minh năng lực production.",
+          "tourOrder": 1
+        }
+      ]
+    },
+    "docs/architecture.md": {
+      "overview": "Tài liệu vẽ các ranh giới thành phần và luồng xử lý tại revision được nêu. Nó giúp đối chiếu event demo, web guard và Mac guard trước khi sửa mã.",
+      "sections": [
+        {
+          "title": "Bản đồ hệ thống",
+          "lineRange": [
+            1,
+            42
+          ],
+          "explanation": "Sơ đồ liệt kê browser, API, gateway, worker và các hệ thống dữ liệu. Nó tách email trực tiếp từ Mac và email web qua API khỏi luồng event.",
+          "tourOrder": 1
+        },
+        {
+          "title": "Event và xác thực",
+          "lineRange": [
+            43,
+            215
+          ],
+          "explanation": "Các sơ đồ theo dõi đăng nhập, xác thực và quá trình gateway lưu và chuyển event. Chúng nhấn mạnh xác nhận lưu outbox khác với xác nhận broker.",
+          "tourOrder": 1
+        },
+        {
+          "title": "Xử lý và camera",
+          "lineRange": [
+            216,
+            298
+          ],
+          "explanation": "Các mục này mô tả worker, enrichment giả lập và camera điện thoại ở chế độ event. Luồng demo camera chỉ gửi metadata.",
+          "tourOrder": 1
+        },
+        {
+          "title": "Ảnh guard và giới hạn",
+          "lineRange": [
+            299,
+            360
+          ],
+          "explanation": "Hai sơ đồ cuối mô tả ảnh qua API và email trực tiếp từ Mac. Bảng và danh sách cuối nêu trạng thái, phạm vi tin cậy và điều chưa được chứng minh.",
+          "tourOrder": 1
+        }
+      ]
+    },
+    "Program.cs": {
+      "overview": "Điểm vào .NET chọn vai trò gateway, worker hoặc API và cấu hình phụ thuộc. Middleware bảo vệ API trước khi các endpoint chạy.",
+      "sections": [
+        {
+          "title": "Khởi tạo dịch vụ",
+          "lineRange": [
+            8,
+            33
+          ],
+          "explanation": "Phân nhánh gateway diễn ra trước khi dựng host còn lại. Dịch vụ lưu trữ, xác thực, Kafka, Redis và hosted worker được đăng ký tại đây.",
+          "tourOrder": 2
+        },
+        {
+          "title": "Kiểm tra request",
+          "lineRange": [
+            34,
+            74
+          ],
+          "explanation": "Middleware đặt header, xác thực principal, kiểm tra phiên và quota tenant. Các lỗi phụ thuộc có thể trả 503 thay vì bỏ qua kiểm tra.",
+          "tourOrder": 2
+        },
+        {
+          "title": "Đăng ký endpoint",
+          "lineRange": [
+            76,
+            91
+          ],
+          "explanation": "Ứng dụng khởi tạo schema rồi map các route chỉ trong vai trò API. Endpoint health kiểm tra PostgreSQL và Redis.",
+          "tourOrder": 2
+        },
+        {
+          "title": "Producer và database",
+          "lineRange": [
+            92,
+            112
+          ],
+          "explanation": "Producer gửi event đến Kafka với key theo tenant và camera. Database cung cấp kết nối và truy vấn trạng thái/phiên liên quan.",
+          "tourOrder": 2
+        }
+      ]
+    },
+    "compose.yaml": {
+      "overview": "Compose định nghĩa stack local và các cấu hình phụ thuộc. Nó cho thấy thành phần triển khai và profile tùy chọn trong tour hạ tầng.",
+      "sections": [
+        {
+          "title": "Cấu hình chung",
+          "lineRange": [
+            1,
+            20
+          ],
+          "explanation": "Các anchor định nghĩa logging và môi trường dùng lại cho nhiều tiến trình. Giá trị nhạy cảm cần được cung cấp bên ngoài file cấu hình.",
+          "tourOrder": 2
+        },
+        {
+          "title": "Dịch vụ dữ liệu",
+          "lineRange": [
+            21,
+            80
+          ],
+          "explanation": "PostgreSQL, Redis và Kafka có health check; topic-init tạo topic sau khi broker sẵn sàng. Volume giữ dữ liệu PostgreSQL và Kafka.",
+          "tourOrder": 2
+        },
+        {
+          "title": "Gateway API worker",
+          "lineRange": [
+            81,
+            135
+          ],
+          "explanation": "Ba vai trò ứng dụng dùng cùng image với lệnh khác nhau. API và gateway mặc định publish cổng loopback, và `depends_on` quy định điều kiện khởi động.",
+          "tourOrder": 2
+        },
+        {
+          "title": "Quan sát và volume",
+          "lineRange": [
+            136,
+            217
+          ],
+          "explanation": "Observability profile thêm Prometheus, Jaeger, exporter và Grafana. Phần cuối định nghĩa volume có tên của stack.",
+          "tourOrder": 2
+        }
+      ]
+    },
+    "Dockerfile": {
+      "overview": "Dockerfile dựng và đóng gói ứng dụng .NET dùng chung cho các vai trò trong Compose. Nó tách môi trường build khỏi runtime.",
+      "sections": [
+        {
+          "title": "Build và publish",
+          "lineRange": [
+            1,
+            6
+          ],
+          "explanation": "SDK restore và publish ứng dụng ở build stage. Cache NuGet giúp tái sử dụng gói giữa các lần build.",
+          "tourOrder": 2
+        },
+        {
+          "title": "Image runtime",
+          "lineRange": [
+            7,
+            12
+          ],
+          "explanation": "Stage cuối sao chép output đã publish vào ASP.NET runtime. Entrypoint chạy ứng dụng; tham số runtime chọn vai trò gateway hoặc worker.",
+          "tourOrder": 2
+        }
+      ]
+    },
+    "Identity.cs": {
+      "overview": "IdentityStore quản lý tài khoản, membership và token còn IdentityEndpoints đưa các thao tác đó ra API. Nó là cơ sở để tenant và vai trò được xác minh trước các thao tác bảo vệ.",
+      "sections": [
+        {
+          "title": "Hợp đồng và khởi tạo",
+          "lineRange": [
+            8,
+            41
+          ],
+          "explanation": "Các record định nghĩa input và kết quả phiên. Store khởi tạo dữ liệu danh tính, tenant và membership cần thiết.",
+          "tourOrder": 3
+        },
+        {
+          "title": "Đăng nhập và token",
+          "lineRange": [
+            42,
+            64
+          ],
+          "explanation": "Login kiểm tra thông tin và membership rồi tạo phiên; ValidateToken kiểm tra token được trình bày. Không dùng tenant do client tự khẳng định làm căn cứ trực tiếp cho truy cập.",
+          "tourOrder": 3
+        },
+        {
+          "title": "Quản lý tài khoản",
+          "lineRange": [
+            65,
+            97
+          ],
+          "explanation": "Các thao tác tạo thành viên, tạo tenant, đổi mật khẩu và thay role/membership cập nhật trạng thái liên quan. Thay đổi phiên gắn với cơ chế phiên trong quota.",
+          "tourOrder": 3
+        },
+        {
+          "title": "Phân quyền endpoint",
+          "lineRange": [
+            98,
+            129
+          ],
+          "explanation": "CanWrite và IsOwner là các kiểm tra role dùng tại route. MapIdentity áp dụng xác thực và quota cho những thao tác danh tính.",
+          "tourOrder": 3
+        }
+      ]
+    },
+    "Quota.cs": {
+      "overview": "DistributedQuota kiểm soát hạn mức và đối chiếu auth version dùng Redis và PostgreSQL. Thành phần này hỗ trợ middleware và đăng nhập được giới thiệu ở bước trước.",
+      "sections": [
+        {
+          "title": "Giới hạn và phiên",
+          "lineRange": [
+            6,
+            43
+          ],
+          "explanation": "Decision mô tả kết quả quota; store khai báo giới hạn và các thao tác đọc hoặc cập nhật auth version. Redis giữ cache ngắn, còn database là nguồn đối chiếu.",
+          "tourOrder": 3
+        },
+        {
+          "title": "Login và địa chỉ nguồn",
+          "lineRange": [
+            44,
+            59
+          ],
+          "explanation": "Quota đăng nhập xét username và địa chỉ nguồn. Địa chỉ proxy chỉ được tin theo cấu hình, ảnh hưởng cách áp giới hạn.",
+          "tourOrder": 3
+        },
+        {
+          "title": "Bộ đếm Redis",
+          "lineRange": [
+            60,
+            71
+          ],
+          "explanation": "Hàm tiêu thụ quota dùng bộ đếm và thời gian hết hạn của Redis. Kết quả cho biết còn bao nhiêu request và thời gian cần đợi.",
+          "tourOrder": 3
+        }
+      ]
+    },
+    "wwwroot/index.html": {
+      "overview": "HTML tạo cấu trúc dashboard, guard và hộp thoại đăng nhập. app.js và guard.js gắn hành vi vào các phần tử được đặt ID.",
+      "sections": [
+        {
+          "title": "Đầu trang và guard",
+          "lineRange": [
+            1,
+            25
+          ],
+          "explanation": "Phần đầu nạp CSS và tạo thẻ canh phòng, trạng thái, camera và cấu hình email. Lịch cùng chế độ xem trước được đặt trong các điều khiển liên quan.",
+          "tourOrder": 4
+        },
+        {
+          "title": "Luồng demo",
+          "lineRange": [
+            26,
+            39
+          ],
+          "explanation": "Vùng demo chứa camera sự kiện, bộ mô phỏng, trạng thái gateway, cảnh báo, nhật ký và quy tắc. Các phần này mô tả luồng event khác với ảnh guard.",
+          "tourOrder": 4
+        },
+        {
+          "title": "Đăng nhập và script",
+          "lineRange": [
+            40,
+            57
+          ],
+          "explanation": "Dialog thu thập thông tin phiên, còn script ở cuối nạp model và bộ điều khiển web. Thứ tự defer cho phép mã gắn sự kiện sau khi HTML được phân tích.",
+          "tourOrder": 4
+        }
+      ]
+    },
+    "wwwroot/app.js": {
+      "overview": "Script quản lý đăng nhập, dashboard, camera demo và hành trình sự kiện. Nó phối hợp UI với các endpoint API và gateway.",
+      "sections": [
+        {
+          "title": "Phiên và request",
+          "lineRange": [
+            1,
+            52
+          ],
+          "explanation": "Các helper quản lý phiên trong sessionStorage, hộp thoại đăng nhập và request có bearer. Xử lý hủy và lỗi giúp UI không giả định luôn có phiên.",
+          "tourOrder": 4
+        },
+        {
+          "title": "Dashboard và event",
+          "lineRange": [
+            53,
+            103
+          ],
+          "explanation": "Script tải camera, cảnh báo và incidents; cho phép tạo event giả lập và cập nhật quy tắc. Gateway có trạng thái riêng phản ánh bước lưu và chuyển tiếp.",
+          "tourOrder": 4
+        },
+        {
+          "title": "Hành trình và retry",
+          "lineRange": [
+            104,
+            171
+          ],
+          "explanation": "Hành trình theo event ID theo dõi gateway và trạng thái xử lý, với luồng retry enrichment nếu phù hợp. Những mốc này không đồng nhất với một lần gửi ảnh guard.",
+          "tourOrder": 4
+        },
+        {
+          "title": "Camera demo và lịch",
+          "lineRange": [
+            172,
+            259
+          ],
+          "explanation": "Camera demo lấy mẫu và tạo motion/heartbeat cục bộ, sau đó gửi metadata. Lịch và vòng đời track phụ thuộc tab và trạng thái hiển thị.",
+          "tourOrder": 4
+        }
+      ]
+    },
+    "docs/architecture-walkthrough-vi.md": {
+      "overview": "Walkthrough dẫn người đọc qua các bước xác thực và event trong hệ thống. Nó dùng ví dụ giả lập để giải thích kiến trúc khi học hoặc trình bày.",
+      "sections": [
+        {
+          "title": "Toàn cảnh và xác thực",
+          "lineRange": [
+            1,
+            40
+          ],
+          "explanation": "Phần đầu định nghĩa tenant, outbox và các thuật ngữ trước khi đi sâu vào đăng nhập. Ví dụ xuyên suốt là event giả lập, không chứng minh nhận diện người từ video.",
+          "tourOrder": 4
+        },
+        {
+          "title": "Nguồn và gateway",
+          "lineRange": [
+            41,
+            96
+          ],
+          "explanation": "Phần này trình bày camera demo, endpoint nhận event và publisher Kafka. Việc lưu outbox có thời điểm xác nhận khác publish.",
+          "tourOrder": 4
+        },
+        {
+          "title": "Worker và kết quả",
+          "lineRange": [
+            97,
+            163
+          ],
+          "explanation": "Các mục còn lại theo worker, enrichment và dashboard. Hướng dẫn nêu rõ những giới hạn khi trình bày độ tin cậy.",
+          "tourOrder": 4
+        }
+      ]
+    },
+    "Gateway.cs": {
+      "overview": "Gateway triển khai HTTP endpoint, outbox PostgreSQL và publisher Kafka. Proxy ở API gắn tenant từ phiên đã xác thực.",
+      "sections": [
+        {
+          "title": "Endpoint và hợp đồng",
+          "lineRange": [
+            7,
+            34
+          ],
+          "explanation": "Gateway khởi tạo store và publisher rồi công bố các route nhận event, đọc trạng thái và điều khiển pause. Validate từ chối event sai trước khi enqueue.",
+          "tourOrder": 5
+        },
+        {
+          "title": "Outbox PostgreSQL",
+          "lineRange": [
+            35,
+            50
+          ],
+          "explanation": "Store tạo bảng outbox và settings, xác định trùng hay xung đột theo tenant và event ID. Trạng thái published được cập nhật sau bước gửi.",
+          "tourOrder": 5
+        },
+        {
+          "title": "Publisher và proxy",
+          "lineRange": [
+            51,
+            75
+          ],
+          "explanation": "Publisher lấy event pending và thử gửi Kafka, trong khi proxy phía API gắn tenant theo principal và kiểm tra vai trò. Direct gateway có ranh giới tin cậy riêng.",
+          "tourOrder": 5
+        }
+      ]
+    },
+    "HomeSecurity.cs": {
+      "overview": "File định nghĩa hợp đồng event và API dữ liệu gia đình, lưu event và cảnh báo, đồng thời chạy worker Kafka. Nó nối trạng thái lưu bền với quy tắc trong bước kế tiếp.",
+      "sections": [
+        {
+          "title": "Hợp đồng và route",
+          "lineRange": [
+            6,
+            42
+          ],
+          "explanation": "Các record định nghĩa event, rule, camera, incident và alert. Endpoint đọc hoặc ghi theo tenant và role phù hợp.",
+          "tourOrder": 6
+        },
+        {
+          "title": "Schema và trạng thái",
+          "lineRange": [
+            43,
+            109
+          ],
+          "explanation": "HomeSecurity xác thực cấu trúc event, khởi tạo schema và cung cấp thao tác rule, snapshot, incidents và review. Các truy vấn nhận tenant để phân biệt household.",
+          "tourOrder": 6
+        },
+        {
+          "title": "Xử lý và worker",
+          "lineRange": [
+            110,
+            131
+          ],
+          "explanation": "Process ghi các hiệu ứng sự kiện trong transaction và worker tiêu thụ Kafka. Worker commit offset sau xử lý hợp lệ hoặc gửi dead letter thành công, hỗ trợ xử lý lặp.",
+          "tourOrder": 6
+        }
+      ]
+    },
+    "HomeRules.cs": {
+      "overview": "Định nghĩa quy tắc chọn event demo để tạo cảnh báo. Đây là logic event, tách khỏi nhận diện người của camera guard.",
+      "sections": [
+        {
+          "title": "Khung giờ Việt Nam",
+          "lineRange": [
+            1,
+            4
+          ],
+          "explanation": "Thời điểm event được đổi sang UTC+7 và tính khung giờ có thể qua nửa đêm. Giờ bắt đầu bằng kết thúc được hiểu là cả ngày.",
+          "tourOrder": 6
+        },
+        {
+          "title": "Chọn loại cảnh báo",
+          "lineRange": [
+            5,
+            7
+          ],
+          "explanation": "Biểu thức switch kiểm tra cờ của từng loại và ngưỡng thời lượng cho người gần xe. Những loại khác không tạo alert theo quy tắc này.",
+          "tourOrder": 6
+        }
+      ]
+    },
+    "VehicleEnrichment.cs": {
+      "overview": "Mô phỏng kết quả phân loại xe sau event, dùng PostgreSQL cho job và Redis cho cache. Không có phân tích ảnh hay đọc biển số thực.",
+      "sections": [
+        {
+          "title": "Hợp đồng giả lập",
+          "lineRange": [
+            1,
+            19
+          ],
+          "explanation": "IVehicleEnricher nhận event ID và trả nhãn. Provider mặc định băm ID để chọn nhãn giả lập ổn định.",
+          "tourOrder": 7
+        },
+        {
+          "title": "Khóa và cache Redis",
+          "lineRange": [
+            20,
+            42
+          ],
+          "explanation": "Khóa băm tenant và event để tránh nhập nhằng và lộ ID trong key. Cache chỉ cho phép tối đa 256 mục trong 60 giây thông qua Lua.",
+          "tourOrder": 7
+        },
+        {
+          "title": "Đọc và thử lại",
+          "lineRange": [
+            43,
+            72
+          ],
+          "explanation": "Kết quả hoàn tất được đọc cache trước; lỗi cache rơi về PostgreSQL. Retry chỉ đổi job failed về pending.",
+          "tourOrder": 7
+        },
+        {
+          "title": "Nhận và xử lý job",
+          "lineRange": [
+            73,
+            101
+          ],
+          "explanation": "SELECT FOR UPDATE SKIP LOCKED cho phép worker nhận job riêng trong transaction. Provider có timeout và retry hữu hạn trước khi đánh dấu failed.",
+          "tourOrder": 7
+        },
+        {
+          "title": "Worker và API",
+          "lineRange": [
+            102,
+            125
+          ],
+          "explanation": "Worker chạy vòng xử lý và chờ khi không có job. API giới hạn retry cho người có quyền ghi và luôn dùng tenant từ phiên.",
+          "tourOrder": 7
+        }
+      ]
+    },
+    "wwwroot/guard.js": {
+      "overview": "Điều khiển camera guard trên trình duyệt và gửi JPEG qua API. Model nhận diện chạy trong browser và lịch chỉ tồn tại trong tab hiện tại.",
+      "sections": [
+        {
+          "title": "Trạng thái và cấu hình",
+          "lineRange": [
+            1,
+            58
+          ],
+          "explanation": "Biến lưu session camera, model và địa chỉ nhận; UI đọc cấu hình từ API. Form cho owner lưu một đến năm email.",
+          "tourOrder": 8
+        },
+        {
+          "title": "Còi và dừng camera",
+          "lineRange": [
+            59,
+            107
+          ],
+          "explanation": "Còi dùng Web Audio và có nút tắt. Dừng guard chủ động đóng track, tăng generation và không tự gửi cảnh báo mất camera.",
+          "tourOrder": 8
+        },
+        {
+          "title": "Gửi ảnh và mất camera",
+          "lineRange": [
+            108,
+            126
+          ],
+          "explanation": "triggerGuard gửi JPEG đến endpoint được xác thực và báo kết quả. guardLost dùng frame cuối, tắt lịch và phát còi.",
+          "tourOrder": 8
+        },
+        {
+          "title": "Lấy mẫu và phát hiện",
+          "lineRange": [
+            127,
+            195
+          ],
+          "explanation": "Mỗi mẫu so sánh pixel trong các box người được model phát hiện. Ảnh đầu tiên và ảnh tiếp theo khi có chuyển động được gửi với khoảng cách tối thiểu ba giây.",
+          "tourOrder": 8
+        },
+        {
+          "title": "Khởi động và lịch",
+          "lineRange": [
+            196,
+            288
+          ],
+          "explanation": "Trước khi mở webcam, mã kiểm tra mail, role và tải model cục bộ. Lịch kiểm tra cửa sổ giờ và chỉ chạy khi trang hiển thị.",
+          "tourOrder": 8
+        },
+        {
+          "title": "Sự kiện trình duyệt",
+          "lineRange": [
+            289,
+            298
+          ],
+          "explanation": "Trang ẩn hoặc chuyển khỏi Home có thể kích hoạt xử lý camera mất. Nút thử còi không gửi mail.",
+          "tourOrder": 8
+        }
+      ]
+    },
+    "GuardCamera.cs": {
+      "overview": "Cung cấp endpoint tenant-scoped cho email guard và ảnh JPEG. Mã xác thực đầu vào, giới hạn tần suất bằng Redis rồi gửi SMTP trực tiếp.",
+      "sections": [
+        {
+          "title": "Địa chỉ và lưu cấu hình",
+          "lineRange": [
+            1,
+            40
+          ],
+          "explanation": "Kiểm tra email và lưu danh sách theo tenant trong PostgreSQL. Tenant demo có thể dùng recipient mặc định từ biến môi trường.",
+          "tourOrder": 8
+        },
+        {
+          "title": "SMTP và kiểm tra ảnh",
+          "lineRange": [
+            41,
+            71
+          ],
+          "explanation": "Mailer tạo thư Bcc và đính kèm JPEG nếu có. Endpoint xác thực JPEG bằng giới hạn độ dài và byte đầu cuối, còn device token dùng so sánh thời gian cố định.",
+          "tourOrder": 8
+        },
+        {
+          "title": "Khai báo endpoint",
+          "lineRange": [
+            72,
+            98
+          ],
+          "explanation": "Chỉ owner đổi danh sách nhận; người có quyền ghi gửi ảnh qua endpoint phiên. Các route device dùng token riêng và tenant demo.",
+          "tourOrder": 8
+        },
+        {
+          "title": "Giới hạn và gửi",
+          "lineRange": [
+            99,
+            130
+          ],
+          "explanation": "Route kiểm tra loại, vùng, dung lượng và recipients rồi lấy quota Redis. Lỗi SMTP trả 502; không có outbox hoặc retry email trong hàm này.",
+          "tourOrder": 8
+        }
+      ]
+    },
+    "tests/guard_camera_test.js": {
+      "overview": "Kiểm thử guard JavaScript với webcam và API giả. Các frame tổng hợp cho phép kiểm tra trạng thái mà không truy cập camera thật.",
+      "sections": [
+        {
+          "title": "Môi trường giả",
+          "lineRange": [
+            1,
+            35
+          ],
+          "explanation": "DOM, camera, model và API được dựng giả trong VM. Clock giả cho phép điều khiển thời gian giữa các lần lấy mẫu.",
+          "tourOrder": 8
+        },
+        {
+          "title": "Cảnh báo và mất camera",
+          "lineRange": [
+            36,
+            75
+          ],
+          "explanation": "Kiểm tra chuyển động không có người, phát hiện người, ảnh tiếp theo và camera loss. Test cũng kiểm tra dừng chủ động không gây cảnh báo.",
+          "tourOrder": 8
+        },
+        {
+          "title": "Cấu hình và lịch",
+          "lineRange": [
+            76,
+            97
+          ],
+          "explanation": "Test lưu nhiều email và kiểm tra lịch bắt đầu hoặc dừng theo giờ. Không đo hiệu quả model hay gửi mail thật.",
+          "tourOrder": 8
+        }
+      ]
+    },
+    "mac-guard/HomeSentinelGuard.swift": {
+      "overview": "Đây là bộ điều khiển ứng dụng Mac độc lập, gồm giao diện, preview, lịch và chụp cảnh báo. Camera được xử lý cục bộ bằng AVFoundation và Vision.",
+      "sections": [
+        {
+          "title": "Preview và delegate",
+          "lineRange": [
+            1,
+            70
+          ],
+          "explanation": "View preview cho kéo vùng theo dõi và chuyển tọa độ qua preview layer. Delegate photo nhận dữ liệu chụp bất đồng bộ.",
+          "tourOrder": 9
+        },
+        {
+          "title": "Trạng thái và khởi tạo",
+          "lineRange": [
+            71,
+            196
+          ],
+          "explanation": "App giữ session, khóa trạng thái camera và tạo menu bar. Mở app không mặc nhiên bật camera.",
+          "tourOrder": 9
+        },
+        {
+          "title": "Giao diện chính",
+          "lineRange": [
+            197,
+            388
+          ],
+          "explanation": "Cửa sổ hiển thị trạng thái, lịch, nút canh phòng và preview. Các nút được cập nhật theo trạng thái armed hoặc alarm.",
+          "tourOrder": 9
+        },
+        {
+          "title": "Lịch và xem camera",
+          "lineRange": [
+            389,
+            552
+          ],
+          "explanation": "Lịch kiểm tra thời gian cục bộ và quyền. Preview mở phiên riêng và dừng trước khi bắt đầu guard.",
+          "tourOrder": 9
+        },
+        {
+          "title": "Ảnh thử và cài đặt",
+          "lineRange": [
+            553,
+            734
+          ],
+          "explanation": "Ảnh thử được chụp từ preview và gửi Gmail sau khi giới hạn kích thước. Form cấu hình và kiểm thử email sử dụng GuardMailStore.",
+          "tourOrder": 9
+        },
+        {
+          "title": "Bắt đầu và camera",
+          "lineRange": [
+            735,
+            787
+          ],
+          "explanation": "beginGuard xác minh cấu hình, xin quyền rồi tạo session AVFoundation. App chờ frame hợp lệ trước khi khóa màn hình.",
+          "tourOrder": 9
+        },
+        {
+          "title": "Phân tích frame",
+          "lineRange": [
+            788,
+            872
+          ],
+          "explanation": "Frame được lấy mẫu thang xám, nén JPEG và chạy Vision. Person và chuyển động trong vùng có chính sách cảnh báo riêng.",
+          "tourOrder": 9
+        },
+        {
+          "title": "Khóa và xử lý lỗi",
+          "lineRange": [
+            873,
+            955
+          ],
+          "explanation": "App tắt màn hình bằng pmset; camera không có frame quá lâu làm nó báo động. Kết quả mail được sắp theo sequence để kết quả cũ không ghi đè lỗi mới.",
+          "tourOrder": 9
+        },
+        {
+          "title": "Dừng và thoát",
+          "lineRange": [
+            956,
+            1006
+          ],
+          "explanation": "Dừng capture đóng session và hủy lịch khi người dùng chủ động dừng. Điểm vào khởi chạy NSApplication và app delegate.",
+          "tourOrder": 9
+        }
+      ]
+    },
+    "mac-guard/GuardZone.swift": {
+      "overview": "Mô hình hóa vùng theo dõi cửa sổ bằng tọa độ chuẩn hóa. Bộ phát hiện so sánh frame tổng hợp trong hình chữ nhật.",
+      "sections": [
+        {
+          "title": "Vùng hợp lệ",
+          "lineRange": [
+            1,
+            13
+          ],
+          "explanation": "GuardZone kiểm tra tọa độ hữu hạn, biên trong 0–1 và kích thước tối thiểu. from chuẩn hóa hình chữ nhật và cắt theo khung hình.",
+          "tourOrder": 9
+        },
+        {
+          "title": "Chuyển động trong vùng",
+          "lineRange": [
+            14,
+            28
+          ],
+          "explanation": "Hàm chuyển tọa độ về lưới 64×48 và đếm pixel chênh lệch trên ngưỡng. Sai kích thước frame trả false; đây là heuristic nhạy với ánh sáng.",
+          "tourOrder": 9
+        }
+      ]
+    },
+    "mac-guard/GuardMail.swift": {
+      "overview": "Lưu cấu hình gửi mail Mac riêng và tạo MIME để gửi Gmail trực tiếp. Mật khẩu được lưu trong Keychain, không trong tài liệu cấu hình.",
+      "sections": [
+        {
+          "title": "Xác thực cấu hình",
+          "lineRange": [
+            1,
+            40
+          ],
+          "explanation": "Địa chỉ sender và một đến năm recipients được kiểm tra và chuẩn hóa. GuardMailError cung cấp lỗi hiển thị cho UI.",
+          "tourOrder": 9
+        },
+        {
+          "title": "Cấu hình và Keychain",
+          "lineRange": [
+            41,
+            133
+          ],
+          "explanation": "Cấu hình địa chỉ lưu cục bộ còn App Password lưu Keychain. Hàm load không đọc mật khẩu khi app khởi chạy để tránh prompt.",
+          "tourOrder": 9
+        },
+        {
+          "title": "Loại email và MIME",
+          "lineRange": [
+            135,
+            203
+          ],
+          "explanation": "Enum phân biệt người, cửa sổ, camera loss và email thử. MIME kiểm tra JPEG và mã hóa attachment, không ghi recipients vào header.",
+          "tourOrder": 9
+        },
+        {
+          "title": "Gửi qua curl",
+          "lineRange": [
+            204,
+            250
+          ],
+          "explanation": "Credential được truyền qua stdin của curl; MIME được đặt trong thư mục tạm riêng và xóa khi hoàn tất. Timeout giới hạn thời gian kết nối và gửi.",
+          "tourOrder": 9
+        }
+      ]
+    },
+    "mac-guard/GuardSchedule.swift": {
+      "overview": "Tính xem thời điểm có thuộc khoảng giờ canh phòng không. Logic thuần không mở camera hay lưu lịch.",
+      "sections": [
+        {
+          "title": "Định nghĩa hàm",
+          "lineRange": [
+            1,
+            4
+          ],
+          "explanation": "GuardSchedule cung cấp hàm contains dựa trên phút trong ngày. Giá trị ngoài khoảng hợp lệ hoặc giờ bằng nhau không được chấp nhận.",
+          "tourOrder": 9
+        },
+        {
+          "title": "Khoảng qua nửa đêm",
+          "lineRange": [
+            5,
+            8
+          ],
+          "explanation": "Khoảng cùng ngày so sánh cận dưới và trên; khoảng qua nửa đêm dùng phép OR. Điểm kết thúc là biên loại trừ.",
+          "tourOrder": 9
+        }
+      ]
+    },
+    "tests/mac_guard_zone_test.swift": {
+      "overview": "Kiểm thử GuardZone bằng frame tổng hợp và không sử dụng camera. Test bảo vệ hành vi cắt vùng, phát hiện và đứng yên.",
+      "sections": [
+        {
+          "title": "Khởi tạo và biên",
+          "lineRange": [
+            1,
+            10
+          ],
+          "explanation": "Test tạo vùng hợp lệ và kiểm tra kích thước hoặc tọa độ không hợp lệ. Dữ liệu được chuẩn bị trong bộ nhớ.",
+          "tourOrder": 10
+        },
+        {
+          "title": "Chuyển động và đứng yên",
+          "lineRange": [
+            11,
+            20
+          ],
+          "explanation": "Frame tổng hợp thay đổi trong và ngoài vùng được so sánh. Test kiểm tra vùng ngoài không kích hoạt và frame giống nhau không có chuyển động.",
+          "tourOrder": 10
+        }
+      ]
+    },
+    ".github/workflows/ci.yml": {
+      "overview": "Workflow GitHub Actions chạy kiểm thử trên môi trường CI của dự án. Các job được tách theo kiểm thử unit và integration.",
+      "sections": [
+        {
+          "title": "Trigger và unit",
+          "lineRange": [
+            1,
+            43
+          ],
+          "explanation": "Workflow chạy theo push, pull request và thủ công. Job unit kiểm tra phần code và giao diện không cần stack integration.",
+          "tourOrder": 10
+        },
+        {
+          "title": "Stack integration",
+          "lineRange": [
+            44,
+            86
+          ],
+          "explanation": "Job integration dựng stack và chạy bài kiểm tra liên quan dịch vụ. Bước cleanup của CI được thiết kế cho môi trường cô lập, không nên sao chép thao tác xóa volume sang máy có dữ liệu.",
+          "tourOrder": 10
+        }
+      ]
+    },
+    "docs/engineering-workflow.md": {
+      "overview": "Tài liệu quy định cách tìm hiểu, thiết kế, thực hiện và xác minh thay đổi cho HomeSentinel. Nó chỉ ra khác biệt giữa luồng event, browser guard và Mac guard.",
+      "sections": [
+        {
+          "title": "Tìm hiểu và bản đồ",
+          "lineRange": [
+            1,
+            29
+          ],
+          "explanation": "Bắt đầu từ README, code và ranh giới tenant; map xác định trách nhiệm các tiến trình. Phần này phân biệt event metadata và JPEG cảnh báo.",
+          "tourOrder": 10
+        },
+        {
+          "title": "Thiết kế và thực hiện",
+          "lineRange": [
+            30,
+            43
+          ],
+          "explanation": "Xác định mục tiêu, giả định, lỗi và lựa chọn thiết kế trước khi sửa. Test cần phù hợp rủi ro, đặc biệt với các thay đổi điều khiển camera.",
+          "tourOrder": 10
+        },
+        {
+          "title": "Xác minh và đo đạc",
+          "lineRange": [
+            44,
+            59
+          ],
+          "explanation": "Xem correctness, error handling và tác động của bài test có thay đổi state. Benchmark phải có workload, điều kiện và số liệu thực; không tự suy luận khả năng scale.",
+          "tourOrder": 10
+        }
+      ]
+    },
+    "tests/auth_client.py": {
+      "overview": "Cung cấp hàm đăng nhập owner và dọn quota đăng nhập cho các integration test cục bộ.",
+      "sections": []
+    },
+    "tests/authz_integration.py": {
+      "overview": "Kiểm thử xác thực, vai trò, giới hạn truy cập và cách ly household bằng API.",
+      "sections": []
+    },
+    "tests/gateway_integration.py": {
+      "overview": "Kiểm thử outbox gateway, event trùng lặp và khôi phục sau gián đoạn Kafka; bài kiểm tra có thể dừng dịch vụ.",
+      "sections": []
+    },
+    "tests/home_integration.py": {
+      "overview": "Kiểm thử ingest event, khung thời gian, ngưỡng, gom cảnh báo và thao tác review.",
+      "sections": []
+    },
+    "tests/journey_integration.py": {
+      "overview": "Kiểm thử trạng thái event qua gateway, broker và worker, gồm tạm dừng đồng bộ.",
+      "sections": []
+    },
+    "tests/phone_camera_integration.py": {
+      "overview": "Kiểm thử event chuyển động giả lập qua gateway đến worker, cảnh báo và nhật ký.",
+      "sections": []
+    },
+    "tests/phone_https_integration.py": {
+      "overview": "Kiểm thử proxy HTTPS với CA cục bộ và xác thực bearer cho API.",
+      "sections": []
+    },
+    "tests/quota_integration.py": {
+      "overview": "Kiểm thử quota tenant chia sẻ qua Redis và chế độ từ chối khi Redis mất kết nối.",
+      "sections": []
+    },
+    "tests/vehicle_integration.py": {
+      "overview": "Kiểm thử luồng enrichment xe giả lập, trạng thái và cách ly tenant.",
+      "sections": []
+    },
+    ".dockerignore": {
+      "overview": "Loại trừ dữ liệu cục bộ, bí mật và tài liệu không cần thiết khỏi Docker build context.",
+      "sections": []
+    },
+    "AGENTS.md": {
+      "overview": "Quy định đọc code, kiểm tra graph, xác định phạm vi và kiểm thử trước khi sửa HomeSentinel.",
+      "sections": []
+    },
+    "CLAUDE.md": {
+      "overview": "Chỉ dẫn cho agent liên kết đến hướng dẫn chung của dự án.",
+      "sections": []
+    },
+    "HomeSentinel.csproj": {
+      "overview": "Định nghĩa ứng dụng ASP.NET Core .NET 8 và thư viện Kafka, PostgreSQL, Redis, OpenTelemetry.",
+      "sections": []
+    },
+    "compose.phone.yaml": {
+      "overview": "Cấu hình proxy HTTPS Caddy tùy chọn để truy cập ứng dụng từ điện thoại trên LAN.",
+      "sections": []
+    },
+    "compose.scale.yaml": {
+      "overview": "Override Compose cho API và worker mở rộng, đưa truy cập qua edge.",
+      "sections": []
+    },
+    "deploy/kubernetes/README.md": {
+      "overview": "Hướng dẫn demo Kubernetes cục bộ dùng dữ liệu giả và mô tả các giới hạn triển khai.",
+      "sections": []
+    },
+    "deploy/kubernetes/kustomization.yaml": {
+      "overview": "Khai báo tập manifest cho bản demo Kubernetes cục bộ.",
+      "sections": []
+    },
+    "deploy/kubernetes/local.json": {
+      "overview": "Khai báo tài nguyên Kubernetes cục bộ cho cấu hình, API, gateway, worker và các dịch vụ dữ liệu.",
+      "sections": []
+    },
+    "docs/benchmark-local.md": {
+      "overview": "Ghi nhận phép đo cục bộ trước và sau thay đổi truy vấn snapshot cùng giới hạn suy luận.",
+      "sections": []
+    },
+    "docs/benchmark-vehicle-local.md": {
+      "overview": "Ghi nhận đo thử luồng xe giả lập, cache và thời gian các giai đoạn với giới hạn của phép đo.",
+      "sections": []
+    },
+    "docs/r62212-alignment.md": {
+      "overview": "Đối chiếu demo với yêu cầu công việc R62212 và nêu bằng chứng cùng giới hạn.",
+      "sections": []
+    },
+    "docs/system-design-100m.md": {
+      "overview": "Mô tả kiến trúc quy mô lớn được đề xuất cùng giả định tải và các phần chưa kiểm chứng.",
+      "sections": []
+    },
+    "scripts/build_mac_guard.sh": {
+      "overview": "Dựng ứng dụng Mac bằng Swift và tạo biểu tượng ICNS.",
+      "sections": []
+    },
+    "scripts/install_mac_guard_quick_launch.sh": {
+      "overview": "Cài bản Mac vào Applications, nhập cấu hình ban đầu và thiết lập login agent.",
+      "sections": []
+    },
+    "scripts/k8s_smoke.sh": {
+      "overview": "Chạy các bước kiểm tra smoke Kubernetes; có thao tác trên tài nguyên demo.",
+      "sections": []
+    },
+    "scripts/package_mac_guard_dmg.sh": {
+      "overview": "Đóng gói ứng dụng Mac vào DMG và xác minh checksum.",
+      "sections": []
+    },
+    "scripts/start_mac_guard_at_login.sh": {
+      "overview": "Khởi chạy ứng dụng Mac khi người dùng đăng nhập.",
+      "sections": []
+    },
+    "scripts/vehicle_stage_metrics.sql": {
+      "overview": "Truy vấn số liệu thời gian xử lý các giai đoạn xe giả lập.",
+      "sections": []
+    },
+    "Observability.cs": {
+      "overview": "Cấu hình logging, metrics, tracing và xuất thông tin giám sát.",
+      "sections": []
+    },
+    "deploy/observability/grafana/dashboards/homesentinel.json": {
+      "overview": "Định nghĩa dashboard Grafana cho hệ thống HomeSentinel.",
+      "sections": []
+    },
+    "deploy/observability/grafana/provisioning/dashboards/homesentinel.yml": {
+      "overview": "Khai báo nạp dashboard Grafana từ cấu hình.",
+      "sections": []
+    },
+    "deploy/observability/grafana/provisioning/datasources/prometheus.yml": {
+      "overview": "Khai báo nguồn dữ liệu Prometheus cho Grafana.",
+      "sections": []
+    },
+    "deploy/observability/postgres-exporter-init.sh": {
+      "overview": "Khởi tạo vai trò giám sát PostgreSQL cho exporter.",
+      "sections": []
+    },
+    "deploy/observability/prometheus/alerts.yml": {
+      "overview": "Cấu hình các quy tắc cảnh báo quan sát bằng Prometheus.",
+      "sections": []
+    },
+    "deploy/observability/prometheus/prometheus.yml": {
+      "overview": "Cấu hình mục tiêu scrape và quy tắc Prometheus.",
+      "sections": []
+    },
+    "deploy/phone/Caddyfile": {
+      "overview": "Cấu hình proxy HTTPS dùng thử trên mạng LAN cho điện thoại.",
+      "sections": []
+    },
+    "deploy/scale/nginx.conf": {
+      "overview": "Cấu hình Nginx cho thử nghiệm scale và giới hạn kết nối.",
+      "sections": []
+    },
+    "mac-guard/GuardMailStatus.swift": {
+      "overview": "Giữ trạng thái lỗi email theo thứ tự hoàn tất request.",
+      "sections": []
+    },
+    "mac-guard/Info.plist": {
+      "overview": "Khai báo bundle ứng dụng Mac, biểu tượng và mô tả quyền camera.",
+      "sections": []
+    },
+    "scripts/cache_benchmark.py": {
+      "overview": "Tạo tải thử và đo ứng xử cache trong môi trường benchmark.",
+      "sections": []
+    },
+    "scripts/http_scale.js": {
+      "overview": "Cấu hình workload k6 đo tải các API và sự kiện.",
+      "sections": []
+    },
+    "scripts/load_test.py": {
+      "overview": "Tạo sự kiện synthetic và theo dõi xử lý đầu cuối dưới tải.",
+      "sections": []
+    },
+    "scripts/phone_https.py": {
+      "overview": "Cung cấp proxy HTTPS cục bộ để thử camera điện thoại.",
+      "sections": []
+    },
+    "scripts/set_guard_smtp_password.py": {
+      "overview": "Nhận mật khẩu SMTP qua hộp thoại và lưu vào cấu hình cục bộ.",
+      "sections": []
+    },
+    "scripts/vehicle_benchmark.py": {
+      "overview": "Đo luồng enrichment xe giả lập và mô phỏng tạm ngưng chuyển tiếp.",
+      "sections": []
+    },
+    "tests/HomeSentinel.Tests/DomainTests.cs": {
+      "overview": "Kiểm tra quy tắc sự kiện và miền dữ liệu.",
+      "sections": []
+    },
+    "tests/HomeSentinel.Tests/GuardSettingsTests.cs": {
+      "overview": "Kiểm tra địa chỉ nhận cảnh báo được cách ly theo household.",
+      "sections": []
+    },
+    "tests/HomeSentinel.Tests/HomeSentinel.Tests.csproj": {
+      "overview": "Cấu hình project kiểm thử .NET và tham chiếu cần thiết.",
+      "sections": []
+    },
+    "tests/HomeSentinel.Tests/HomeStoreTests.cs": {
+      "overview": "Kiểm tra lịch sử, quy tắc, alert và cách ly tenant.",
+      "sections": []
+    },
+    "tests/HomeSentinel.Tests/IdentityTests.cs": {
+      "overview": "Kiểm tra membership, token và rollback thay đổi tài khoản.",
+      "sections": []
+    },
+    "tests/HomeSentinel.Tests/VehicleStoreTests.cs": {
+      "overview": "Kiểm tra enrichment, cache, retry và xử lý trùng.",
+      "sections": []
+    },
+    "tests/mac_guard_mail_status_test.swift": {
+      "overview": "Kiểm thử trạng thái lỗi email và kết quả đến sai thứ tự.",
+      "sections": []
+    },
+    "tests/mac_guard_mail_test.swift": {
+      "overview": "Kiểm thử xác thực Gmail, MIME và ảnh JPEG tổng hợp.",
+      "sections": []
+    },
+    "tests/mac_guard_schedule_test.swift": {
+      "overview": "Kiểm thử lịch canh phòng trong ngày và qua nửa đêm.",
+      "sections": []
+    },
+    "tests/metrics_integration.py": {
+      "overview": "Kiểm thử endpoint metrics và số liệu dịch vụ.",
+      "sections": []
+    },
+    "tests/pwa_shell_test.js": {
+      "overview": "Kiểm thử service worker và cache shell PWA bằng môi trường giả.",
+      "sections": []
+    },
+    "tests/ui_auth_test.js": {
+      "overview": "Kiểm thử luồng đăng nhập, hủy và thử lại ở UI.",
+      "sections": []
+    },
+    "tests/ui_journey_test.js": {
+      "overview": "Kiểm thử trạng thái hành trình sự kiện và retry ở UI.",
+      "sections": []
+    },
+    "wwwroot/manifest.webmanifest": {
+      "overview": "Khai báo tên, icon và hành vi cài ứng dụng web PWA.",
+      "sections": []
+    },
+    "wwwroot/style.css": {
+      "overview": "Định nghĩa bố cục, màu sắc và responsive cho giao diện web.",
+      "sections": []
+    },
+    "wwwroot/sw.js": {
+      "overview": "Cache shell PWA và bỏ qua cache đối với API riêng tư.",
+      "sections": []
+    }
+  }
+}
