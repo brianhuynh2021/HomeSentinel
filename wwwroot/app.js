@@ -250,6 +250,9 @@ $('#phone-demo').addEventListener('toggle',event=>{
     disablePhoneSchedule();stopPhoneCamera('Đã dừng khi đóng chế độ ghi sự kiện demo.');
   }
 });
+$('#demo-tools').addEventListener('toggle',event=>{
+  if(!event.target.open)$('#phone-demo').open=false;
+});
 document.addEventListener('visibilitychange',()=>{if(document.hidden && (phoneStream || cameraStarting))stopPhoneCamera('Camera đã dừng vì trang không còn hiển thị.');else if(!document.hidden)checkPhoneSchedule();});
 document.querySelectorAll('.nav').forEach(button=>button.addEventListener('click',()=>{if(button.dataset.view!=='home' && (phoneStream || cameraStarting))stopPhoneCamera('Camera đã dừng khi rời màn hình giám sát.');else if(button.dataset.view==='home')checkPhoneSchedule();}));
 

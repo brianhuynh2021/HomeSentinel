@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 
-let now=100000,frame=0;
+let now=100000,frame=0,person=false,personSize=100;
 const elements=new Map(),mail=[],events=[];
 let visibilityObserver;
 function el(id) {
@@ -24,7 +24,7 @@ function canvas() {return {width:0,height:0,getContext(){return {drawImage(){},g
 class AudioContext {currentTime=0;destination={};async resume(){}createOscillator(){return {frequency:{setValueAtTime(){}},connect:target=>target,start(){},stop(){}};}createGain(){return {gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}},connect:()=>({})};}}
 const document={hidden:false,createElement:canvas,querySelectorAll:()=>[],addEventListener(){}};
 const settingsWrites=[];
-const context=vm.createContext({$:el,document,window:{AudioContext},navigator:{mediaDevices:{getUserMedia:async()=>stream}},
+const context=vm.createContext({$:el,document,window:{AudioContext,cocoSsd:{load:async()=>({detect:async()=>person?[{class:"person",score:.9,bbox:[0,0,personSize,personSize]}]:[]})}},navigator:{mediaDevices:{getUserMedia:async()=>stream}},
   IntersectionObserver:class {constructor(callback){this.callback=callback;visibilityObserver=this;}observe(target){assert.equal(target,el('.guard-actions'));}},
   currentRole:'owner',api:async(path,options)=>{if(path==='/api/guard/settings'){if(options?.method==='PUT'){const saved=JSON.parse(options.body).recipientEmails;settingsWrites.push(saved);return {recipientEmails:saved};}return {recipientEmails:['test@example.com'],mailReady:true};}mail.push(path);return {hasPhoto:true};},
   post:async(path,payload)=>{events.push({path,payload});},trackJourney(){},refreshHome(){},loadIncidents(){},
@@ -42,24 +42,38 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   assert.equal(el('#guard-disarm').hidden,false);
   assert.equal(el('#guard-state-badge').dataset.state,'armed');
   assert.equal(el('#guard-shortcut-action').textContent,'Dừng canh phòng');
-  await vm.runInContext('guardSample()',context);
+  await tick();
   frame=1;now+=4000;
   await vm.runInContext('guardSample()',context);await tick();
-  assert.equal(mail.length,1);assert.match(mail[0],/reason=motion&camera=gate/);
+  assert.equal(mail.length,0,'movement without a person should not send mail');
   assert.equal(events.filter(e=>e.payload.type==='motion_detected').length,0);
   assert.equal(vm.runInContext('guardSoundTimer',context),null,'motion must not sound the siren');
   track.readyState='ended';track.listeners.ended();await tick();
-  assert.equal(mail.length,2);assert.match(mail[1],/reason=camera_lost&camera=gate/);
+  assert.equal(mail.length,1);assert.match(mail[0],/reason=camera_lost&camera=gate/);
   assert.notEqual(vm.runInContext('guardSoundTimer',context),null,'camera loss must sound the siren');
   assert.equal(el('#guard-arm').hidden,false);
   assert.equal(el('#guard-state-badge').dataset.state,'alarm');
   assert.equal(el('#guard-shortcut-action').textContent,'Tắt còi');
   el('#guard-shortcut-action').onclick();
   assert.equal(el('#guard-silence').hidden,true);
-  track.readyState='live';await el('#guard-arm').onclick();
+  track.readyState='live';person=true;await el('#guard-arm').onclick();await tick();
+  assert.equal(mail.length,2);assert.match(mail[1],/reason=person/,'person already in view should trigger immediately');
+  now+=3000;await vm.runInContext('guardSample()',context);await tick();
+  assert.equal(mail.length,2,'a person remaining still should not cause repeated emails');
+  frame=0;now+=3000;await vm.runInContext('guardSample()',context);await tick();
+  assert.equal(mail.length,3);assert.match(mail[2],/reason=person_approaching/);
+  frame=1;now+=1000;await vm.runInContext('guardSample()',context);await tick();
+  assert.equal(mail.length,3,'followups respect the three second interval');
+  frame=0;now+=2000;await vm.runInContext('guardSample()',context);await tick();
+  assert.equal(mail.length,4,'continued movement produces another photo');
+  now+=3000;await vm.runInContext('guardSample()',context);await tick();
+  assert.equal(mail.length,4,'stationary person must not repeat alerts');
+  person=false;now+=6000;await vm.runInContext('guardSample()',context);await tick();
+  person=true;now+=1000;await vm.runInContext('guardSample()',context);await tick();
+  assert.equal(mail.length,5,'a new appearance after absence should alert');
   el('#guard-shortcut-action').onclick();assert.equal(el('#guard-silence').hidden,true);
   assert.equal(el('#guard-state-badge').dataset.state,'off');
-  track.listeners.ended();await tick();assert.equal(mail.length,2);
+  track.listeners.ended();await tick();assert.equal(mail.length,5);
   vm.runInContext('guardRecipients=[]',context);
   await el('#guard-arm').onclick();
   assert.equal(el('#guard-config').open,true);
@@ -69,14 +83,15 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   el('#guard-schedule-start').value='11:00';el('#guard-schedule-end').value='13:00';
   assert.equal(vm.runInContext('withinGuardSchedule({getHours:()=>12,getMinutes:()=>0})',context),true);
   assert.equal(vm.runInContext('withinGuardSchedule({getHours:()=>14,getMinutes:()=>0})',context),false);
-  await el('#guard-schedule-enable').onclick();
+  track.readyState='live';
+  await el('#guard-schedule-enable').onclick();await tick();
   assert.equal(el('#guard-schedule-disable').hidden,false);
   assert.equal(el('#guard-state-badge').dataset.state,'armed');
   el('#guard-schedule-end').value='11:30';
   await vm.runInContext('checkGuardSchedule()',context);
   assert.equal(el('#guard-state-badge').dataset.state,'off');
-  assert.equal(mail.length,2,'schedule end must stop without an alert');
+  assert.equal(mail.length,6,'schedule end must stop without an alert');
   el('#guard-schedule-disable').onclick();
   assert.equal(el('#guard-schedule-enable').hidden,false);
-  console.log('PASS: multi-email settings, scheduled guard, motion email only, camera-loss siren and safe stop');
+  console.log('PASS: person movement alerts, stationary and absence handling, scheduling and camera loss');
 })().catch(error=>{console.error(error);process.exitCode=1;});

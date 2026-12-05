@@ -134,21 +134,30 @@ enum GuardMailStore {
 
 enum GuardMailReason: String {
     case motion
+    case person
+    case windowMotion = "window_motion"
     case cameraLost = "camera_lost"
     case test
+    case testPhoto = "test_photo"
 
     var subject: String {
         switch self {
+        case .windowMotion: return "HomeSentinel: chuyển động tại cửa sổ"
+        case .person: return "HomeSentinel: phát hiện người"
         case .motion: return "HomeSentinel: phát hiện chuyển động"
         case .cameraLost: return "HomeSentinel: camera bị ngắt"
+        case .testPhoto: return "HomeSentinel: ảnh thử từ camera"
         case .test: return "HomeSentinel: email thử từ ứng dụng Mac"
         }
     }
 
     var description: String {
         switch self {
+        case .windowMotion: return "Webcam ghi nhận chuyển động trong vùng cửa sổ đã chọn. Hãy kiểm tra trực tiếp."
+        case .person: return "Webcam ghi nhận người trước camera. Hãy kiểm tra trực tiếp."
         case .motion: return "Webcam ghi nhận chuyển động. Hãy kiểm tra trực tiếp."
         case .cameraLost: return "Webcam ngừng cung cấp hình. Hãy kiểm tra máy và camera."
+        case .testPhoto: return "Đây là ảnh thử từ webcam HomeSentinel Guard, không phải cảnh báo."
         case .test: return "Đây là email thử cấu hình từ ứng dụng HomeSentinel Guard trên Mac."
         }
     }
@@ -156,7 +165,7 @@ enum GuardMailReason: String {
 
 enum GuardMailer {
     static func mime(config: GuardMailConfig, reason: GuardMailReason, jpeg: Data?, now: Date = Date(), boundary: String = UUID().uuidString) throws -> Data {
-        if reason == .motion && jpeg == nil { throw GuardMailError("Thiếu ảnh chuyển động.") }
+        if (reason == .motion || reason == .person || reason == .windowMotion || reason == .testPhoto) && jpeg == nil { throw GuardMailError("Thiếu ảnh chuyển động.") }
         if let jpeg {
             guard jpeg.count <= 350_000, jpeg.count >= 4, jpeg.starts(with: [0xff, 0xd8]), jpeg.suffix(2).elementsEqual([0xff, 0xd9]) else {
                 throw GuardMailError("Ảnh JPEG không hợp lệ hoặc quá lớn.")
@@ -170,7 +179,7 @@ enum GuardMailer {
         localDate.locale = Locale(identifier: "vi_VN")
         localDate.dateStyle = .short
         localDate.timeStyle = .medium
-        let body = "\(reason.description) Thời điểm: \(localDate.string(from: now)). Đây là cảnh báo chuyển động/camera, không xác nhận có người lạ."
+        let body = "\(reason.description) Thời điểm: \(localDate.string(from: now))." + (reason == .test || reason == .testPhoto ? "" : " Đây là cảnh báo chuyển động/camera, không xác nhận có người lạ.")
         var lines = [
             "From: HomeSentinel <\(config.sender)>",
             "To: undisclosed-recipients:;",

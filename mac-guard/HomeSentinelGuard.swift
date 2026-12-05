@@ -3,14 +3,94 @@ import AVFoundation
 import CoreImage
 import Darwin
 import Foundation
+import Vision
 
-final class HomeSentinelGuard: NSObject, NSApplicationDelegate, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
+final class ZonePreviewView: NSView {
+    let cameraLayer: AVCaptureVideoPreviewLayer
+    private let zoneLayer = CAShapeLayer()
+    var selected: GuardZone? { didSet { needsDisplay = true } }
+    var onChange: ((GuardZone?) -> Void)?
+    private var start: NSPoint?
+    private var current: NSPoint?
+    override var isFlipped: Bool { true }
+    init(frame: NSRect, session: AVCaptureSession, selected: GuardZone?) {
+        self.cameraLayer = AVCaptureVideoPreviewLayer(session: session)
+        self.selected = selected
+        super.init(frame: frame)
+        wantsLayer = true
+        cameraLayer.videoGravity = .resizeAspect
+        cameraLayer.frame = bounds
+        cameraLayer.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
+        layer?.addSublayer(cameraLayer)
+        zoneLayer.frame = bounds
+        zoneLayer.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
+        zoneLayer.fillColor = NSColor.systemTeal.withAlphaComponent(0.18).cgColor
+        zoneLayer.strokeColor = NSColor.systemTeal.cgColor
+        zoneLayer.lineWidth = 3
+        layer?.addSublayer(zoneLayer)
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) unsupported") }
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        guard cameraLayer.layerRectConverted(fromMetadataOutputRect: CGRect(x: 0, y: 0, width: 1, height: 1)).contains(point) else { return }
+        start = point; current = point; needsDisplay = true
+    }
+    override func mouseDragged(with event: NSEvent) { guard start != nil else { return }; current = convert(event.locationInWindow, from: nil); needsDisplay = true }
+    override func mouseUp(with event: NSEvent) {
+        guard let start else { return }
+        let end = convert(event.locationInWindow, from: nil)
+        let rect = NSRect(x: min(start.x,end.x), y: min(start.y,end.y), width: abs(end.x-start.x), height: abs(end.y-start.y)).intersection(cameraLayer.layerRectConverted(fromMetadataOutputRect: CGRect(x: 0, y: 0, width: 1, height: 1)))
+        self.start = nil; current = nil
+        if !rect.isNull, let zone = GuardZone.from(cameraLayer.metadataOutputRectConverted(fromLayerRect: rect)) { selected = zone; onChange?(zone) }
+        needsDisplay = true
+    }
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        var outline: NSRect?
+        if let start, let current { outline = NSRect(x: min(start.x,current.x), y: min(start.y,current.y), width: abs(current.x-start.x), height: abs(current.y-start.y)).intersection(cameraLayer.layerRectConverted(fromMetadataOutputRect: CGRect(x: 0, y: 0, width: 1, height: 1))) }
+        else if let selected { outline = cameraLayer.layerRectConverted(fromMetadataOutputRect: selected.rect) }
+        zoneLayer.path = outline.flatMap { $0.isNull ? nil : CGPath(rect: $0, transform: nil) }
+    }
+}
+
+final class PreviewPhotoDelegate: NSObject, AVCapturePhotoCaptureDelegate {
+    let completion: (Result<Data, Error>) -> Void
+    init(completion: @escaping (Result<Data, Error>) -> Void) { self.completion = completion }
+    private var result: Result<Data, Error>?
+    func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
+        if let error { result = .failure(error); return }
+        guard let data = photo.fileDataRepresentation() else { result = .failure(GuardError("Không đọc được ảnh từ camera.")); return }
+        result = .success(data)
+    }
+    func photoOutput(_ output: AVCapturePhotoOutput, didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings, error: Error?) {
+        if let error { completion(.failure(error)) }
+        else { completion(result ?? .failure(GuardError("Camera không trả ảnh."))) }
+    }
+}
+
+final class HomeSentinelGuard: NSObject, NSApplicationDelegate, NSWindowDelegate, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     private let stateLock = NSLock()
     private let captureQueue = DispatchQueue(label: "homesentinel.guard.capture")
     private let imageContext = CIContext()
     private var session: AVCaptureSession?
+    private var previewWindow: NSWindow?
+    private var previewSession: AVCaptureSession?
+    private var previewPhotoOutput: AVCapturePhotoOutput?
+    private var previewPhotoDelegate: PreviewPhotoDelegate?
+    private var previewTestButton: NSButton?
+    private var previewTestStatus: NSTextField?
+    private var previewTestBusy = false
+    private let previewQueue = DispatchQueue(label: "homesentinel.guard.preview")
+    private var previewGeneration = 0
+    private var previewButton: NSButton!
+    private var zoneLabel: NSTextField!
+    private var zonePreview: ZonePreviewView?
+    private var zone: GuardZone?
+    private var lastZoneAlert = Date.distantPast
     private var activeOutput: AVCaptureVideoDataOutput?
     private var stateVersion = 0
+    private var mailStatus = GuardMailStatus()
+    private var mailSequence = 0
     private var statusItem: NSStatusItem!
     private var window: NSWindow!
     private var statusLabel: NSTextField!
@@ -41,7 +121,10 @@ final class HomeSentinelGuard: NSObject, NSApplicationDelegate, AVCaptureVideoDa
     private var captureStartedAt = Date.distantFuture
     private var lastSampleAt = Date.distantPast
     private var lastFrameAt = Date.distantPast
-    private var lastMotionAt = Date.distantPast
+    private var lastPersonPhotoAt = Date.distantPast
+    private var lastPersonSeenAt = Date.distantPast
+    private var lastPersonMovementAt = Date.distantPast
+    private var personAlerted = false
     private var previousGray: [UInt8]?
     private var lastJPEG: Data?
     private var scheduleEnabled = false
@@ -92,6 +175,7 @@ final class HomeSentinelGuard: NSObject, NSApplicationDelegate, AVCaptureVideoDa
         quit.target = self
         menu.addItem(quit)
         statusItem.menu = menu
+        if let data = UserDefaults.standard.data(forKey: "guardWindowZone"), let saved = try? JSONDecoder().decode(GuardZone.self, from: data), saved.valid { zone = saved }
         makeWindow()
         signal(SIGUSR1, SIG_IGN)
         let source = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
@@ -175,10 +259,16 @@ final class HomeSentinelGuard: NSObject, NSApplicationDelegate, AVCaptureVideoDa
         statusDetailLabel.textColor = muted
         statusCard.addSubview(statusDetailLabel)
 
-        label("KHI BẬT CANH PHÒNG", frame: NSRect(x: 32, y: 275, width: 556, height: 17), size: 11, weight: .bold, color: muted)
-        label("①  Mở webcam", frame: NSRect(x: 32, y: 244, width: 160, height: 22), size: 13, weight: .medium)
-        label("②  Khóa màn hình", frame: NSRect(x: 202, y: 244, width: 170, height: 22), size: 13, weight: .medium)
-        label("③  Ảnh Gmail · còi khi camera ngắt", frame: NSRect(x: 382, y: 244, width: 206, height: 22), size: 12, weight: .medium)
+        label("XEM TRƯỚC WEBCAM", frame: NSRect(x: 32, y: 275, width: 280, height: 17), size: 11, weight: .bold, color: muted)
+        zoneLabel = NSTextField(labelWithString: "")
+        zoneLabel.frame = NSRect(x: 32, y: 244, width: 370, height: 22)
+        zoneLabel.font = .systemFont(ofSize: 12); zoneLabel.textColor = muted
+        canvas.addSubview(zoneLabel)
+        updateZoneLabel()
+        previewButton = NSButton(title: "Xem camera", target: self, action: #selector(showPreview))
+        previewButton.frame = NSRect(x: 420, y: 240, width: 168, height: 31)
+        previewButton.bezelStyle = .rounded
+        canvas.addSubview(previewButton)
 
         let scheduleCard = NSView(frame: NSRect(x: 32, y: 116, width: 556, height: 113))
         scheduleCard.wantsLayer = true
@@ -254,11 +344,13 @@ final class HomeSentinelGuard: NSObject, NSApplicationDelegate, AVCaptureVideoDa
         stateLock.unlock()
         let alarming = alarmTimer != nil
         let showStop = armed || alarming
+        previewButton.isEnabled = !armed && !starting && !scheduleEnabled && !schedulePending && !alarming
         startButton.isHidden = showStop
         stopButton.isHidden = !showStop
         stopButton.frame = NSRect(x: 32, y: 47, width: alarming ? 378 : 556, height: 51)
         silenceButton.isHidden = !alarming
         statusDetailLabel.stringValue = alarming ? "Còi đang kêu. Dừng để tắt camera và còi." : armed ? "Webcam vẫn theo dõi sau khi màn hình khóa." : starting ? "Đang kiểm tra kết nối và mở webcam…" : scheduleEnabled ? "Lịch đang bật; Mac sẽ tự khóa khi đến giờ bắt đầu." : "Sẵn sàng. Bật để mở webcam và khóa màn hình."
+        if mailStatus.failure != nil { statusDetailLabel.stringValue = "Gửi email thất bại. Kiểm tra mạng và Cài Gmail." }
         statusIcon.image = NSImage(systemSymbolName: alarming ? "exclamationmark.shield.fill" : armed ? "checkmark.shield.fill" : "shield.fill", accessibilityDescription: "Trạng thái canh phòng")
         statusIcon.contentTintColor = alarming ? .systemOrange : armed ? .systemGreen : NSColor(srgbRed: 0.36, green: 0.82, blue: 0.9, alpha: 1)
         statusCard.layer?.borderColor = (alarming ? NSColor.systemOrange : armed ? NSColor.systemGreen : NSColor(srgbRed: 0.22, green: 0.35, blue: 0.43, alpha: 1)).withAlphaComponent(0.45).cgColor
@@ -295,6 +387,7 @@ final class HomeSentinelGuard: NSObject, NSApplicationDelegate, AVCaptureVideoDa
     }
 
     @objc private func toggleSchedule() {
+        closePreview()
         if scheduleEnabled { turnOffSchedule(); return }
         guard !schedulePending else { return }
         let start = minutes(startTimePicker.dateValue), end = minutes(endTimePicker.dateValue)
@@ -377,7 +470,159 @@ final class HomeSentinelGuard: NSObject, NSApplicationDelegate, AVCaptureVideoDa
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        stopCapture(); silenceAlarm()
+        closePreview(); stopCapture(); silenceAlarm()
+    }
+
+    @objc private func showPreview() {
+        stateLock.lock(); let busy = isArmed || isStarting; stateLock.unlock()
+        guard !busy && !scheduleEnabled && !schedulePending && alarmTimer == nil else { return }
+        if let previewWindow { previewWindow.makeKeyAndOrderFront(nil); return }
+        previewGeneration += 1
+        let generation = previewGeneration
+        previewButton.isEnabled = false
+        AVCaptureDevice.requestAccess(for: .video) { [weak self] allowed in
+            DispatchQueue.main.async {
+                guard let self, self.previewGeneration == generation else { return }
+                self.refreshWindowState()
+                guard allowed else { self.setState("Hãy cấp quyền camera cho ứng dụng trong Cài đặt macOS."); return }
+                do { try self.openPreview() }
+                catch { self.setState("Không mở được camera xem trước: \(error.localizedDescription)") }
+            }
+        }
+    }
+
+    private func openPreview() throws {
+        guard let device = AVCaptureDevice.default(for: .video) else { throw GuardError("Không tìm thấy webcam.") }
+        let input = try AVCaptureDeviceInput(device: device)
+        let capture = AVCaptureSession()
+        capture.sessionPreset = .medium
+        guard capture.canAddInput(input) else { throw GuardError("Không thể mở webcam.") }
+        capture.addInput(input)
+        let photoOutput = AVCapturePhotoOutput()
+        guard capture.canAddOutput(photoOutput) else { throw GuardError("Camera không hỗ trợ chụp ảnh thử.") }
+        capture.addOutput(photoOutput)
+        previewPhotoOutput = photoOutput
+        let preview = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 440), styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+        preview.title = "Xem trước camera"
+        preview.isReleasedWhenClosed = false
+        preview.delegate = self
+        preview.appearance = NSAppearance(named: .darkAqua)
+        let view = ZonePreviewView(frame: NSRect(x: 16, y: 100, width: 608, height: 324), session: capture, selected: zone)
+        if let connection = view.cameraLayer.connection, connection.isVideoMirroringSupported { connection.automaticallyAdjustsVideoMirroring = false; connection.isVideoMirrored = false }
+        view.onChange = { [weak self] zone in self?.saveZone(zone) }
+        preview.contentView?.addSubview(view)
+        zonePreview = view
+        let title = NSTextField(labelWithString: "Kéo chuột để khoanh vùng cửa sổ trên hình")
+        title.frame = NSRect(x: 20, y: 68, width: 480, height: 20)
+        title.font = .systemFont(ofSize: 13, weight: .semibold)
+        preview.contentView?.addSubview(title)
+        let note = NSTextField(labelWithString: "Chuyển động trong vùng có thể gửi email; cây rung và ánh sáng cũng có thể báo.")
+        note.frame = NSRect(x: 20, y: 43, width: 600, height: 18)
+        note.font = .systemFont(ofSize: 11); note.textColor = .secondaryLabelColor
+        preview.contentView?.addSubview(note)
+        let status = NSTextField(labelWithString: "")
+        status.frame = NSRect(x: 192, y: 13, width: 300, height: 18)
+        status.font = .systemFont(ofSize: 11); status.textColor = .secondaryLabelColor
+        preview.contentView?.addSubview(status); previewTestStatus = status
+        let testPhoto = NSButton(title: "Chụp và gửi ảnh thử", target: self, action: #selector(sendPreviewPhoto))
+        testPhoto.frame = NSRect(x: 182, y: 8, width: 175, height: 28)
+        preview.contentView?.addSubview(testPhoto); previewTestButton = testPhoto
+        status.frame = NSRect(x: 360, y: 12, width: 155, height: 18)
+        let clear = NSButton(title: "Xóa vùng theo dõi", target: self, action: #selector(clearZone))
+        clear.frame = NSRect(x: 20, y: 8, width: 160, height: 28)
+        preview.contentView?.addSubview(clear)
+        let close = NSButton(title: "Xong", target: self, action: #selector(closePreviewButton))
+        close.frame = NSRect(x: 520, y: 8, width: 100, height: 28)
+        preview.contentView?.addSubview(close)
+        previewSession = capture; previewWindow = preview
+        preview.center(); preview.makeKeyAndOrderFront(nil)
+        previewQueue.async { capture.startRunning() }
+        setState("Đang xem trước camera")
+    }
+
+    private func closePreview() {
+        previewGeneration += 1
+        let capture = previewSession; previewSession = nil; zonePreview = nil
+        previewPhotoOutput = nil; previewTestButton = nil; previewTestStatus = nil; previewTestBusy = false
+        if let previewWindow { previewWindow.delegate = nil; previewWindow.close(); self.previewWindow = nil }
+        if let capture { previewQueue.sync { capture.stopRunning() } }
+        if currentState == "Đang xem trước camera" { setState("Đã đóng xem trước camera") }
+        refreshWindowState()
+    }
+
+    @objc private func sendPreviewPhoto() {
+        guard !previewTestBusy, let output = previewPhotoOutput, let capture = previewSession else { return }
+        guard GuardMailStore.ready() || editMailSettings() else { return }
+        do { try GuardMailStore.verifyPassword() }
+        catch { previewTestStatus?.stringValue = "Gmail chưa sẵn sàng"; setState(error.localizedDescription); return }
+        guard capture.isRunning else { previewTestStatus?.stringValue = "Camera chưa sẵn sàng"; return }
+        previewTestBusy = true; previewTestButton?.isEnabled = false
+        previewTestStatus?.stringValue = "Đang chụp ảnh…"
+        let generation = previewGeneration
+        let delegate = PreviewPhotoDelegate { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self, self.previewGeneration == generation else { return }
+                self.previewPhotoDelegate = nil
+                switch result {
+                case .failure(let error):
+                    self.previewTestBusy = false; self.previewTestButton?.isEnabled = true
+                    self.previewTestStatus?.stringValue = "Chụp ảnh thất bại"
+                    self.setState("Không chụp được ảnh thử: \(error.localizedDescription)")
+                case .success(let raw):
+                    self.previewTestStatus?.stringValue = "Đang gửi email…"
+                    let version = self.stateVersion
+                    DispatchQueue.global(qos: .utility).async {
+                        let outcome: String
+                        do {
+                            guard let image = CIImage(data: raw) else { throw GuardError("Ảnh camera không hợp lệ.") }
+                            var jpeg: Data?
+                            for (maxWidth, quality) in [(640.0, 0.6), (400.0, 0.45), (300.0, 0.35)] {
+                                let scale = min(1, maxWidth / Double(image.extent.width))
+                                let scaled = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+                                if let cg = self.imageContext.createCGImage(scaled, from: scaled.extent) {
+                                    jpeg = NSBitmapImageRep(cgImage: cg).representation(using: .jpeg, properties: [.compressionFactor: quality])
+                                }
+                                if let jpeg, jpeg.count <= 350_000 { break }
+                            }
+                            guard let jpeg, jpeg.count <= 350_000 else { throw GuardError("Không tạo được ảnh JPEG phù hợp.") }
+                            try GuardMailer.send(reason: .testPhoto, jpeg: jpeg)
+                            outcome = "Đã gửi ảnh thử. Hãy kiểm tra hộp thư."
+                        } catch { outcome = "Gửi ảnh thử thất bại: \(error.localizedDescription)" }
+                        DispatchQueue.main.async {
+                            guard self.previewGeneration == generation else { return }
+                            self.previewTestBusy = false; self.previewTestButton?.isEnabled = true
+                            self.previewTestStatus?.stringValue = outcome.hasPrefix("Đã gửi") ? "Đã gửi · kiểm tra mail" : "Gửi thất bại"
+                            if self.stateVersion == version { self.setState(outcome) }
+                        }
+                    }
+                }
+            }
+        }
+        previewPhotoDelegate = delegate
+        DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self] in
+            guard let self, self.previewGeneration == generation, self.previewPhotoDelegate === delegate else { return }
+            self.closePreview()
+            self.setState("Camera không trả ảnh thử. Hãy mở lại xem camera và thử lại.")
+        }
+        let settings = AVCapturePhotoSettings()
+        output.capturePhoto(with: settings, delegate: delegate)
+    }
+
+    private func updateZoneLabel() {
+        zoneLabel?.stringValue = zone == nil ? "Chưa có vùng cửa sổ · chọn trong Xem camera" : "Vùng cửa sổ đã bật · bấm Xem camera để chỉnh"
+    }
+    private func saveZone(_ newZone: GuardZone?) {
+        stateLock.lock(); zone = newZone; stateLock.unlock()
+        if let newZone, let data = try? JSONEncoder().encode(newZone) { UserDefaults.standard.set(data, forKey: "guardWindowZone") }
+        else { UserDefaults.standard.removeObject(forKey: "guardWindowZone") }
+        zonePreview?.selected = newZone
+        updateZoneLabel()
+    }
+    @objc private func clearZone() { saveZone(nil) }
+    @objc private func closePreviewButton() { closePreview() }
+
+    func windowWillClose(_ notification: Notification) {
+        if let closing = notification.object as? NSWindow, closing === previewWindow { closePreview() }
     }
 
     private func setState(_ message: String) {
@@ -488,6 +733,7 @@ final class HomeSentinelGuard: NSObject, NSApplicationDelegate, AVCaptureVideoDa
     }
 
     private func beginGuard(scheduled: Bool) {
+        closePreview()
         if !GuardMailStore.ready() {
             guard editMailSettings() else { failStart(GuardError("Cần cấu hình Gmail trước khi canh phòng."), scheduled: scheduled); return }
         }
@@ -495,7 +741,7 @@ final class HomeSentinelGuard: NSObject, NSApplicationDelegate, AVCaptureVideoDa
         catch { failStart(error, scheduled: scheduled); return }
         stateLock.lock()
         let busy = isStarting || isArmed
-        if !busy { isStarting = true; lockQueued = false; captureStartedAt = .distantFuture; lastFrameAt = .distantPast; lastSampleAt = .distantPast; previousGray = nil; lastJPEG = nil }
+        if !busy { isStarting = true; lockQueued = false; captureStartedAt = .distantFuture; lastFrameAt = .distantPast; lastSampleAt = .distantPast; previousGray = nil; lastJPEG = nil; lastZoneAlert = .distantPast; personAlerted = false; lastPersonPhotoAt = .distantPast; lastPersonSeenAt = .distantPast; lastPersonMovementAt = .distantPast }
         stateLock.unlock()
         if busy { return }
         stateVersion += 1
@@ -571,23 +817,57 @@ final class HomeSentinelGuard: NSObject, NSApplicationDelegate, AVCaptureVideoDa
             if let jpeg, jpeg.count <= 350_000 { break }
         }
         guard let jpeg, jpeg.count <= 350_000 else { return }
+        let request = VNDetectHumanRectanglesRequest()
+        request.upperBodyOnly = false
+        do {
+            try VNImageRequestHandler(cvPixelBuffer: pixelBuffer, options: [:]).perform([request])
+        } catch {
+            DispatchQueue.main.async {
+                self.stateLock.lock(); let active = self.activeOutput === output && (self.isStarting || self.isArmed); self.stateLock.unlock()
+                if active { self.failStart(GuardError("Không thể nhận diện người; canh phòng đã dừng."), scheduled: self.scheduleEnabled) }
+            }
+            return
+        }
+        let people = (request.results ?? []).filter { $0.confidence >= 0.4 }
         stateLock.lock()
         guard activeOutput === output && (isStarting || isArmed) else { stateLock.unlock(); return }
-        var changed = 0
+        var personMoved = false
         if let previousGray {
-            for i in gray.indices where abs(Int(gray[i]) - Int(previousGray[i])) > 30 { changed += 1 }
+            for observation in people {
+                let box = observation.boundingBox
+                let x0 = max(0, min(64, Int(floor(box.minX * 64))))
+                let x1 = max(0, min(64, Int(ceil(box.maxX * 64))))
+                let y0 = max(0, min(48, Int(floor((1 - box.maxY) * 48))))
+                let y1 = max(0, min(48, Int(ceil((1 - box.minY) * 48))))
+                var total = 0, changed = 0
+                if x0 < x1 && y0 < y1 {
+                    for y in y0..<y1 { for x in x0..<x1 {
+                        let i = y * 64 + x; total += 1
+                        if abs(Int(gray[i]) - Int(previousGray[i])) > 30 { changed += 1 }
+                    }}
+                }
+                if total > 0 && Double(changed) / Double(total) > 0.08 { personMoved = true; break }
+            }
         }
-        let motion = previousGray != nil && Double(changed) / Double(gray.count) > 0.15
+        let zoneMoved = previousGray.map { prior in zone?.moved(previous: prior, current: gray) ?? false } ?? false
+        let shouldSendZone = isArmed && zoneMoved && now.timeIntervalSince(lastZoneAlert) >= 30
         previousGray = gray
         lastJPEG = jpeg
         lastFrameAt = now
         let shouldLock = isStarting && !lockQueued
         if shouldLock { lockQueued = true }
-        let shouldAlert = isArmed && motion && now.timeIntervalSince(startedAt) > 3 && now.timeIntervalSince(lastMotionAt) >= 35
-        if shouldAlert { lastMotionAt = now }
+        if !people.isEmpty { lastPersonSeenAt = now }
+        else if now.timeIntervalSince(lastPersonSeenAt) >= 5 { personAlerted = false; lastPersonMovementAt = .distantPast }
+        if personMoved { lastPersonMovementAt = now }
+        let first = isArmed && !people.isEmpty && !personAlerted
+        let repeatPhoto = isArmed && !people.isEmpty && personAlerted && now.timeIntervalSince(lastPersonMovementAt) <= 1.5 && now.timeIntervalSince(lastPersonPhotoAt) >= 3
+        let shouldAlert = first || repeatPhoto
+        if shouldAlert { personAlerted = true; lastPersonPhotoAt = now }
+        if shouldSendZone && !shouldAlert { lastZoneAlert = now }
         stateLock.unlock()
         if shouldLock { DispatchQueue.main.async { self.lockMac() } }
-        if shouldAlert { DispatchQueue.main.async { self.sendAlert(reason: "motion", photo: jpeg) } }
+        if shouldAlert { DispatchQueue.main.async { self.sendAlert(reason: "person", photo: jpeg) } }
+        else if shouldSendZone { DispatchQueue.main.async { self.sendAlert(reason: "window_motion", photo: jpeg) } }
     }
 
     private func lockMac() {
@@ -631,13 +911,25 @@ final class HomeSentinelGuard: NSObject, NSApplicationDelegate, AVCaptureVideoDa
     private func sendAlert(reason: String, photo: Data?) {
         guard let mailReason = GuardMailReason(rawValue: reason) else { return }
         let version = stateVersion
+        mailSequence += 1
+        let sequence = mailSequence
         if reason == "camera_lost" { startAlarm() }
-        setState(reason == "motion" ? "Có chuyển động; đang gửi email…" : "Camera ngắt; đang gửi email…")
+        if mailStatus.failure == nil { setState(reason == "person" ? "Phát hiện người; đang gửi email…" : reason == "window_motion" ? "Cửa sổ có chuyển động; đang gửi email…" : "Camera ngắt; đang gửi email…") }
         DispatchQueue.global(qos: .utility).async {
-            do {
-                try GuardMailer.send(reason: mailReason, jpeg: photo)
-                DispatchQueue.main.async { if self.stateVersion == version { self.setState(reason == "motion" ? "Đã gửi ảnh chuyển động" : "Đã gửi cảnh báo camera ngắt") } }
-            } catch { DispatchQueue.main.async { if self.stateVersion == version { self.setState(reason == "motion" ? "Không gửi được ảnh chuyển động: \(error.localizedDescription)" : "Còi đang kêu; email lỗi: \(error.localizedDescription)") } } }
+            let errorMessage: String?
+            do { try GuardMailer.send(reason: mailReason, jpeg: photo); errorMessage = nil }
+            catch { errorMessage = error.localizedDescription }
+            DispatchQueue.main.async {
+                let hadFailure = self.mailStatus.failure != nil
+                guard self.mailStatus.complete(sequence: sequence, error: errorMessage) else { return }
+                guard self.stateVersion == version else { self.refreshWindowState(); return }
+                if errorMessage != nil {
+                    if !hadFailure && reason != "camera_lost" { NSSound.beep() }
+                    self.setState("Không gửi được email cảnh báo")
+                } else {
+                    self.setState(reason == "camera_lost" ? "Đã gửi cảnh báo camera ngắt" : "Đã gửi ảnh cảnh báo")
+                }
+            }
         }
     }
 
@@ -675,7 +967,7 @@ final class HomeSentinelGuard: NSObject, NSApplicationDelegate, AVCaptureVideoDa
         isStarting = false; isArmed = false; lockQueued = false
         captureStartedAt = .distantFuture
         activeOutput = nil
-        previousGray = nil; lastJPEG = nil
+        previousGray = nil; lastJPEG = nil; personAlerted = false
         stateLock.unlock()
         let old = session; session = nil
         startItem?.isEnabled = false

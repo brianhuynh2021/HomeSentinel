@@ -48,8 +48,8 @@ sealed class GuardMailer {
  public async Task Send(IReadOnlyList<string> recipients,string reason,string camera,byte[]? jpeg,CancellationToken stop) {
   using var message=new MailMessage {
    From=new MailAddress(from),
-   Subject=reason=="motion"?"HomeSentinel: phát hiện chuyển động":"HomeSentinel: camera bị ngắt",
-   Body=$"Chế độ canh phòng ghi nhận {(reason=="motion"?"chuyển động":"camera ngừng hoạt động")} tại khu vực {camera} lúc {DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7)):dd/MM/yyyy HH:mm:ss} (giờ Việt Nam). Hãy kiểm tra trực tiếp; đây không phải xác nhận có người lạ."
+   Subject=reason=="person_approaching"?"HomeSentinel: người di chuyển trước camera":reason=="person"?"HomeSentinel: phát hiện người":reason=="motion"?"HomeSentinel: phát hiện chuyển động":"HomeSentinel: camera bị ngắt",
+   Body=$"Chế độ canh phòng ghi nhận {(reason=="person_approaching"?"người di chuyển trước camera":reason=="person"?"có người trước camera":reason=="motion"?"chuyển động":"camera ngừng hoạt động")} tại khu vực {camera} lúc {DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7)):dd/MM/yyyy HH:mm:ss} (giờ Việt Nam). Hãy kiểm tra trực tiếp; đây không phải xác nhận có người lạ."
   };
   foreach(var recipient in recipients)message.Bcc.Add(new MailAddress(recipient));
   if(jpeg is not null)message.Attachments.Add(new Attachment(new MemoryStream(jpeg),"guard-photo.jpg","image/jpeg"));
@@ -99,7 +99,7 @@ static class GuardCameraEndpoints {
  static async Task<IResult> SendPhoto(HttpContext ctx,string tenant,GuardSettings settings,GuardMailer mailer,IConnectionMultiplexer redis) {
    var reason=ctx.Request.Query["reason"].ToString();
    var camera=ctx.Request.Query["camera"].ToString();
-   if(reason is not ("motion" or "camera_lost") || camera is not ("front" or "gate" or "back"))return Results.BadRequest(new {message="Loại cảnh báo hoặc khu vực không hợp lệ."});
+   if(reason is not ("person" or "person_approaching" or "motion" or "camera_lost") || camera is not ("front" or "gate" or "back"))return Results.BadRequest(new {message="Loại cảnh báo hoặc khu vực không hợp lệ."});
    if(!mailer.Ready)return Results.Json(new {message="Chưa cấu hình SMTP cho chế độ canh phòng."},statusCode:503);
    var recipients=await settings.Get(tenant);
    if(recipients.Length==0)return Results.Json(new {message="Chưa cài đặt email nhận cảnh báo."},statusCode:409);
@@ -115,11 +115,12 @@ static class GuardCameraEndpoints {
     jpeg=buffer.Length==0&&reason=="camera_lost"?null:buffer.ToArray();
    }
    if(jpeg is not null && !ValidJpeg(jpeg))return Results.BadRequest(new {message="Ảnh JPEG không hợp lệ hoặc quá lớn."});
-   var key=$"homesentinel:guard-mail:{tenant}:{reason}";
+   var quotaReason=reason is "person" or "person_approaching" ? "person" : reason;
+   var key=$"homesentinel:guard-mail:{tenant}:{quotaReason}";
    bool reserved;
-   try {reserved=await redis.GetDatabase().StringSetAsync(key,"1",TimeSpan.FromSeconds(30),When.NotExists);}
+   try {reserved=await redis.GetDatabase().StringSetAsync(key,"1",TimeSpan.FromSeconds(quotaReason=="person"?2:30),When.NotExists);}
    catch(RedisException){return Results.Json(new {message="Tạm thời không thể kiểm soát tần suất gửi email."},statusCode:503);}
-   if(!reserved)return Results.Json(new {message="Cảnh báo cùng loại vừa được kích hoạt; hãy đợi 30 giây."},statusCode:429);
+   if(!reserved)return Results.Json(new {message=quotaReason=="person"?"Cảnh báo người vừa được gửi; hãy đợi 2 giây.":"Cảnh báo cùng loại vừa được kích hoạt; hãy đợi 30 giây."},statusCode:429);
    try {await mailer.Send(recipients,reason,camera,jpeg,ctx.RequestAborted);return Results.Ok(new {sent=true,hasPhoto=jpeg is not null,recipientCount=recipients.Length});}
    catch(OperationCanceledException) when(ctx.RequestAborted.IsCancellationRequested){throw;}
    catch(Exception ex) when(ex is SmtpException or OperationCanceledException or InvalidOperationException) {

@@ -1,11 +1,13 @@
-// Laptop guard uses the same browser motion heuristic as the phone demo.
+// Person detection and movement analysis run locally in the browser.
 // Only an alert JPEG leaves the browser; the full video is never uploaded.
 let guardStream=null, guardTimer=null, guardAudio=null, guardSoundTimer=null;
 let guardArmed=false, guardSampling=false, guardPrevious=null, guardLastPhoto=null;
-let guardStarted=0, guardLastMotion=0, guardLastHeartbeat=0, guardStallSince=0;
+let guardStarted=0, guardLastHeartbeat=0, guardStallSince=0;
 let guardGeneration=0;
 let guardRecipients=[], guardMailReady=false;
-let guardStarting=false;
+let guardStarting=false, guardPersonModel=null;
+let guardPersonPresent=false, guardPersonAlerted=false, guardPersonLastSeen=0;
+let guardLastPersonPhoto=0, guardLastPersonMovement=0;
 let guardScheduleEnabled=false, guardScheduleTimer=null;
 
 // Keep the quick action available while scrolling without duplicating the
@@ -38,7 +40,7 @@ async function refreshGuardSettings() {
     $('#guard-email').value=guardRecipients.join(', ');
     $('#guard-email-summary').textContent=guardRecipients.length===1?guardRecipients[0]:guardRecipients.length?guardRecipients.length+' email đã lưu':'Chưa có email';
     $('#guard-settings-form').querySelector('button').disabled=currentRole!=='owner';
-    if(!guardArmed)guardStatus(!guardMailReady?'Chưa cấu hình SMTP trên server.':guardRecipients.length?'Sẵn sàng bật canh phòng.':'Hãy lưu email nhận cảnh báo.');
+    if(!guardArmed)guardStatus(!guardMailReady?'Máy chủ chưa sẵn sàng gửi email. Hãy kiểm tra cấu hình email gửi.':guardRecipients.length?'Sẵn sàng bật canh phòng.':'Hãy lưu email nhận cảnh báo.');
   } catch(err) {$('#guard-email-summary').textContent='Không tải được';guardStatus(err.message||'Không tải được cấu hình email.');}
 }
 $('#guard-settings-form').addEventListener('submit',async event=>{
@@ -85,6 +87,8 @@ function stopGuardStream() {
   $('#guard-placeholder').hidden=false;$('#guard-arm').hidden=false;$('#guard-disarm').hidden=true;
   $('#guard-zone').disabled=false;
   guardPrevious=null;guardLastPhoto=null;guardSampling=false;
+  guardPersonPresent=false;guardPersonAlerted=false;guardPersonLastSeen=0;
+  guardLastPersonPhoto=0;guardLastPersonMovement=0;
   renderGuardControls();
 }
 function stopGuardQuietly(message,keepSchedule=false) {
@@ -104,7 +108,7 @@ $('#guard-shortcut-action').onclick=()=>{
 async function triggerGuard(reason,photo) {
   const generation=guardGeneration;
   if(reason==='camera_lost')soundGuard();
-  guardStatus(reason==='motion'?'Có chuyển động! Đang gửi ảnh qua email.':'Camera bị ngắt! Đang gửi ảnh cuối và phát còi.');
+  guardStatus(reason==='person_approaching'?'Có người đang di chuyển. Đang gửi ảnh qua email.':reason==='person'?'Phát hiện người! Đang gửi ảnh qua email.':reason==='motion'?'Có chuyển động! Đang gửi ảnh qua email.':'Camera bị ngắt! Đang gửi ảnh cuối và phát còi.');
   const camera=$('#guard-zone').value;
   try {
     const result=await api('/api/guard/photo?reason='+reason+'&camera='+camera,{method:'POST',headers:{'Content-Type':'image/jpeg'},body:photo||new Blob([],{type:'image/jpeg'})});
@@ -136,12 +140,11 @@ async function guardSample() {
     const smallContext=small.getContext('2d',{willReadFrequently:true});
     smallContext.drawImage(video,0,0,64,48);
     const rgba=smallContext.getImageData(0,0,64,48).data;
-    const current=new Uint8Array(64*48);let changed=0;
+    const current=new Uint8Array(64*48);
     for(let i=0;i<current.length;i++) {
       const j=i*4;current[i]=(rgba[j]+rgba[j+1]+rgba[j+2])/3;
-      if(guardPrevious && Math.abs(current[i]-guardPrevious[i])>30)changed++;
     }
-    const motion=guardPrevious && changed/current.length>.15;
+    const previous=guardPrevious;
     guardPrevious=current;
     const photoCanvas=document.createElement('canvas');
     const scale=Math.min(1,640/video.videoWidth);
@@ -151,40 +154,75 @@ async function guardSample() {
     const photo=await new Promise(resolve=>photoCanvas.toBlob(resolve,'image/jpeg',.7));
     if(!photo || !guardArmed || generation!==guardGeneration)return;
     guardLastPhoto=photo;
+    const predictions=await guardPersonModel.detect(photoCanvas, 20, .4);
+    if(!guardArmed || generation!==guardGeneration)return;
+    const people=predictions.filter(item=>item.class==='person' && item.score>=.4 && Array.isArray(item.bbox));
+    const person=people.length>0;
     const now=Date.now();
-    if(motion && now-guardStarted>3000 && now-guardLastMotion>=30000) {
-      guardLastMotion=now;triggerGuard('motion',photo);
+    if(person) {
+      guardPersonPresent=true;guardPersonLastSeen=now;
+    } else if(guardPersonPresent && now-guardPersonLastSeen>=5000) {
+      guardPersonPresent=false;guardPersonAlerted=false;guardLastPersonPhoto=0;guardLastPersonMovement=0;
+    }
+    // Count changed pixels inside detected person boxes, not the whole scene.
+    let personMoved=false;
+    if(previous && person) {
+      for(const item of people) {
+        const [x,y,w,h]=item.bbox;
+        const x0=Math.max(0,Math.floor(x/photoCanvas.width*64)), x1=Math.min(64,Math.ceil((x+w)/photoCanvas.width*64));
+        const y0=Math.max(0,Math.floor(y/photoCanvas.height*48)), y1=Math.min(48,Math.ceil((y+h)/photoCanvas.height*48));
+        let total=0, changedPixels=0;
+        for(let py=y0;py<y1;py++)for(let px=x0;px<x1;px++) {
+          const i=py*64+px;total++;
+          if(Math.abs(current[i]-previous[i])>30)changedPixels++;
+        }
+        if(total && changedPixels/total>.08){personMoved=true;break;}
+      }
+    }
+    if(personMoved)guardLastPersonMovement=now;
+    const personAlert=person && !guardPersonAlerted;
+    const followup=person && guardPersonAlerted && guardLastPersonMovement>0 && now-guardLastPersonMovement<=1500 && now-guardLastPersonPhoto>=3000;
+    if(personAlert || followup) {
+      guardPersonAlerted=true;guardLastPersonPhoto=now;
+      triggerGuard(personAlert?'person':'person_approaching',photo);
     } else if(now-guardLastHeartbeat>=60000) {
       guardLastHeartbeat=now;
       post('/api/gateway/events',{eventId:crypto.randomUUID(),cameraId:$('#guard-zone').value,type:'heartbeat',occurredAt:new Date().toISOString(),durationSeconds:0,plate:null}).catch(()=>{});
     }
-  } catch {guardLost();}
+  } catch {stopGuardQuietly('Không thể phân tích hình ảnh; canh phòng đã dừng. Hãy thử bật lại.');}
   finally {guardSampling=false;}
 }
 
 async function startGuardCamera() {
   const button=$('#guard-arm');
   if(guardStarting || guardArmed)return false;
-  if(!guardMailReady || !guardRecipients.length){$('#guard-config').open=true;guardStatus('Cần cấu hình SMTP và lưu email trước khi bật canh phòng.');return false;}
+  if(!guardMailReady || !guardRecipients.length){$('#guard-config').open=true;guardStatus('Cần cài email nhận cảnh báo trước khi bật canh phòng. Nếu đã cài, hãy kiểm tra email gửi trên máy chủ.');return false;}
   if(currentRole==='viewer'){guardStatus('Tài khoản chỉ xem không thể bật canh phòng.');return false;}
   guardStarting=true;button.disabled=true;guardStatus('Đang mở webcam…');
   const generation=guardGeneration;
   try {
     silenceGuard();
     disablePhoneSchedule();stopPhoneCamera();
+    guardStatus('Đang tải bộ nhận diện người…');
+    if(!guardPersonModel) {
+      if(!window.cocoSsd)throw new Error('Không tải được bộ nhận diện người. Kiểm tra kết nối rồi thử lại.');
+      guardPersonModel=await window.cocoSsd.load({base:'lite_mobilenet_v2',modelUrl:'/vendor/person/model.json'});
+    }
+    if(generation!==guardGeneration || document.hidden || $('#view-home').hidden)return false;
     const Audio=window.AudioContext||window.webkitAudioContext;
     if(!Audio)throw new Error('Trình duyệt không hỗ trợ phát còi.');
     guardAudio??=new Audio();await guardAudio.resume();
     const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'user'}},audio:false});
     if(generation!==guardGeneration || document.hidden || $('#view-home').hidden){stream.getTracks().forEach(track=>track.stop());throw new Error('Giữ màn hình giám sát hiển thị để bật canh phòng.');}
     guardStream=stream;guardArmed=true;guardPrevious=null;guardLastPhoto=null;$('#guard-zone').disabled=true;
-    guardStarted=Date.now();guardLastMotion=0;guardLastHeartbeat=guardStarted;guardStallSince=0;
+    guardStarted=Date.now();guardLastHeartbeat=guardStarted;guardStallSince=0;
     const video=$('#guard-video');video.srcObject=stream;video.hidden=false;$('#guard-placeholder').hidden=true;
     await video.play();
     if(generation!==guardGeneration || !guardArmed)return false;
     stream.getVideoTracks()[0].addEventListener('ended',()=>{if(generation===guardGeneration)guardLost();});
     button.hidden=true;$('#guard-disarm').hidden=false;
     guardTimer=setInterval(guardSample,1000);guardStatus('Đang canh phòng. Giữ trang mở và màn hình laptop không ngủ.',true);
+    guardSample();
     return true;
   } catch(err){guardArmed=false;stopGuardStream();guardStatus(err.message||'Không bật được camera.');return false;}
   finally {guardStarting=false;button.disabled=false;renderGuardControls();}

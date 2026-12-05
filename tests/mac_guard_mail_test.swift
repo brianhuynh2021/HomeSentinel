@@ -18,6 +18,14 @@ struct GuardMailTest {
         precondition(text.contains("Content-Disposition: attachment; filename=\"guard-photo.jpg\""))
         precondition(text.contains(jpeg.base64EncodedString()))
         precondition(text.contains("--synthetic-boundary--\r\n"))
+        let testPhoto = try GuardMailer.mime(config: config, reason: .testPhoto, jpeg: jpeg, boundary: "synthetic-boundary")
+        let testText = String(decoding: testPhoto, as: UTF8.self)
+        precondition(testText.contains("Content-Disposition: attachment; filename=\"guard-photo.jpg\""))
+        precondition(testText.contains(jpeg.base64EncodedString()))
+        do {
+            _ = try GuardMailer.mime(config: config, reason: .testPhoto, jpeg: nil)
+            preconditionFailure("test photo without an image accepted")
+        } catch is GuardMailError { }
         let lost = try GuardMailer.mime(config: config, reason: .cameraLost, jpeg: nil, boundary: "synthetic-boundary")
         precondition(!String(decoding: lost, as: UTF8.self).contains("Content-Disposition: attachment"))
         let credential = try GuardMailer.curlCredential(config.sender, password: "abc\"def")
