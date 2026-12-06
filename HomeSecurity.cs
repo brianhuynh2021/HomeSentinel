@@ -59,7 +59,8 @@ sealed class HomeSecurity(Database database) {
  CREATE TABLE IF NOT EXISTS vehicle_enrichments(tenant_id text NOT NULL,event_id text NOT NULL,status text NOT NULL DEFAULT 'pending',vehicle_class text,provider text,created_at timestamptz NOT NULL DEFAULT now(),completed_at timestamptz,PRIMARY KEY(tenant_id,event_id),FOREIGN KEY(tenant_id,event_id) REFERENCES tenant_home_events(tenant_id,event_id));
  ALTER TABLE vehicle_enrichments ADD COLUMN IF NOT EXISTS attempts integer NOT NULL DEFAULT 0;
  ALTER TABLE vehicle_enrichments ADD COLUMN IF NOT EXISTS next_attempt_at timestamptz NOT NULL DEFAULT now();
- CREATE INDEX IF NOT EXISTS vehicle_enrichments_pending ON vehicle_enrichments(created_at) WHERE status='pending';
+ DROP INDEX IF EXISTS vehicle_enrichments_pending;
+ CREATE INDEX IF NOT EXISTS vehicle_enrichments_due ON vehicle_enrichments(next_attempt_at,created_at,tenant_id,event_id) WHERE status='pending';
  CREATE TABLE IF NOT EXISTS tenant_processed_events(tenant_id text NOT NULL,event_id text NOT NULL,status text NOT NULL,error text,processed_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(tenant_id,event_id));
  CREATE INDEX IF NOT EXISTS tenant_home_events_timeline ON tenant_home_events(tenant_id,occurred_at DESC,event_id DESC) WHERE type <> 'heartbeat';
  CREATE INDEX IF NOT EXISTS tenant_home_alerts_timeline ON tenant_home_alerts(tenant_id,created_at DESC);

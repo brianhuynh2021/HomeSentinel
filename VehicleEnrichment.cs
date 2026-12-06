@@ -72,7 +72,7 @@ sealed class VehicleEnrichmentStore(Database database, IConnectionMultiplexer re
  }
  public async Task<bool> ProcessNext(IVehicleEnricher enricher, CancellationToken stop) {
   await using var c=await database.Open();await using var tx=await c.BeginTransactionAsync(stop);
-  await using var select=new NpgsqlCommand("SELECT tenant_id,event_id,attempts FROM vehicle_enrichments WHERE status='pending' AND next_attempt_at<=now() ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1",c,tx);
+  await using var select=new NpgsqlCommand("SELECT tenant_id,event_id,attempts FROM vehicle_enrichments WHERE status='pending' AND next_attempt_at<=now() ORDER BY next_attempt_at,created_at,tenant_id,event_id FOR UPDATE SKIP LOCKED LIMIT 1",c,tx);
   await using var reader=await select.ExecuteReaderAsync(stop);
   if(!await reader.ReadAsync(stop)){await reader.DisposeAsync();await tx.CommitAsync(stop);return false;}
   var tenant=reader.GetString(0);var id=reader.GetString(1);var attempts=reader.GetInt32(2);await reader.DisposeAsync();
