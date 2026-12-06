@@ -39,6 +39,7 @@ DO $$ BEGIN
   THEN RAISE EXCEPTION 'wrong trace context scrubbed'; END IF;
 END $$;
 \set keep_days 30
+\set apply false
 \ir ../scripts/retain_gateway_outbox.sql
 DO $$ BEGIN
   IF (SELECT count(*) FROM gateway_outbox) <> 3 THEN RAISE EXCEPTION 'outbox preview changed data'; END IF;
