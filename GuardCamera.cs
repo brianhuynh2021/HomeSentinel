@@ -10,6 +10,7 @@ sealed record GuardSettingsInput {
  public string? RecipientEmail { get; init; }
 }
 record GuardSettingsView(string[] RecipientEmails, bool MailReady);
+record GuardDeviceIdentity(string TenantId,string CameraId);
 
 static class GuardEmails {
  public static bool Valid(string email) => email.Length is > 3 and <= 254 && !email.Any(char.IsWhiteSpace) && !email.Contains(',') && !email.Contains(';') && MailAddress.TryCreate(email,out var address) && address.Address==email;
@@ -21,6 +22,7 @@ sealed class GuardSettings(Database database) {
   await using var c=await database.Open();await using var tx=await c.BeginTransactionAsync();
   await using(var migrationLock=new NpgsqlCommand("SELECT pg_advisory_xact_lock(918276)",c,tx))await migrationLock.ExecuteNonQueryAsync();
   await using(var q=new NpgsqlCommand("CREATE TABLE IF NOT EXISTS tenant_guard_settings(tenant_id text PRIMARY KEY REFERENCES auth_tenants(tenant_id) ON DELETE CASCADE, recipient_email text NOT NULL)",c,tx))await q.ExecuteNonQueryAsync();
+  await using(var q=new NpgsqlCommand("CREATE TABLE IF NOT EXISTS tenant_guard_devices(tenant_id text NOT NULL,camera_id text NOT NULL,token_hash bytea NOT NULL UNIQUE,created_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(tenant_id,camera_id),FOREIGN KEY(tenant_id,camera_id) REFERENCES tenant_home_cameras(tenant_id,camera_id) ON DELETE CASCADE)",c,tx))await q.ExecuteNonQueryAsync();
   await tx.CommitAsync();
  }
  public async Task<string[]> Get(string tenant) {
@@ -36,6 +38,20 @@ sealed class GuardSettings(Database database) {
   await using var q=new NpgsqlCommand("INSERT INTO tenant_guard_settings(tenant_id,recipient_email) VALUES(@tenant,@email) ON CONFLICT(tenant_id) DO UPDATE SET recipient_email=excluded.recipient_email",c);
   q.Parameters.AddWithValue("tenant",tenant);q.Parameters.AddWithValue("email",string.Join(',',emails));
   await q.ExecuteNonQueryAsync();
+ }
+ public async Task<string?> ProvisionDevice(string tenant,string camera) {
+  var raw=RandomNumberGenerator.GetBytes(32);var token=Convert.ToBase64String(raw).TrimEnd('=').Replace('+','-').Replace('/','_');var hash=SHA256.HashData(Encoding.UTF8.GetBytes(token));
+  await using var c=await database.Open();
+  await using var q=new NpgsqlCommand("INSERT INTO tenant_guard_devices(tenant_id,camera_id,token_hash) SELECT @tenant,@camera,@hash WHERE EXISTS(SELECT 1 FROM tenant_home_cameras WHERE tenant_id=@tenant AND camera_id=@camera) ON CONFLICT(tenant_id,camera_id) DO UPDATE SET token_hash=excluded.token_hash,created_at=now()",c);
+  q.Parameters.AddWithValue("tenant",tenant);q.Parameters.AddWithValue("camera",camera);q.Parameters.AddWithValue("hash",NpgsqlTypes.NpgsqlDbType.Bytea,hash);
+  return await q.ExecuteNonQueryAsync()==1?token:null;
+ }
+ public async Task<bool> RevokeDevice(string tenant,string camera) {
+  await using var c=await database.Open();await using var q=new NpgsqlCommand("DELETE FROM tenant_guard_devices WHERE tenant_id=@tenant AND camera_id=@camera",c);q.Parameters.AddWithValue("tenant",tenant);q.Parameters.AddWithValue("camera",camera);return await q.ExecuteNonQueryAsync()==1;
+ }
+ public async Task<GuardDeviceIdentity?> ResolveDevice(string token) {
+  if(string.IsNullOrWhiteSpace(token)||token.Length>100)return null;var hash=SHA256.HashData(Encoding.UTF8.GetBytes(token));
+  await using var c=await database.Open();await using var q=new NpgsqlCommand("SELECT tenant_id,camera_id FROM tenant_guard_devices WHERE token_hash=@hash",c);q.Parameters.AddWithValue("hash",NpgsqlTypes.NpgsqlDbType.Bytea,hash);await using var r=await q.ExecuteReaderAsync();return await r.ReadAsync()?new GuardDeviceIdentity(r.GetString(0),r.GetString(1)):null;
  }
 }
 
@@ -63,14 +79,19 @@ sealed class GuardMailer {
 static class GuardCameraEndpoints {
  const int MaxPhotoBytes=350_000;
  static bool ValidJpeg(byte[] bytes) => bytes.Length is >= 4 and <= MaxPhotoBytes && bytes[0]==0xff && bytes[1]==0xd8 && bytes[^2]==0xff && bytes[^1]==0xd9;
- static bool DeviceAuthorized(HttpContext ctx) {
-  var expected=Environment.GetEnvironmentVariable("GUARD_DEVICE_TOKEN");
-  var supplied=ctx.Request.Headers["X-Guard-Token"].ToString();
-  if(string.IsNullOrEmpty(expected) || supplied.Length!=expected.Length)return false;
-  return CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(supplied),Encoding.UTF8.GetBytes(expected));
- }
+ static string DeviceToken(HttpContext ctx){var auth=ctx.Request.Headers.Authorization.ToString();return auth.StartsWith("Bearer ",StringComparison.Ordinal)?auth[7..]:ctx.Request.Headers["X-Guard-Token"].ToString();}
 
  public static void MapGuardCamera(this WebApplication app) {
+  app.MapPost("/api/guard/devices/{camera}/token",async (string camera,HttpContext ctx,GuardSettings settings)=>{
+   if(!IdentityEndpoints.IsOwner(ctx.User))return Results.StatusCode(403);
+   if(camera is not ("front" or "gate" or "back"))return Results.BadRequest(new {message="Camera không hợp lệ."});
+   var token=await settings.ProvisionDevice(ctx.User.FindFirst("tenant_id")!.Value,camera);
+   return token is null?Results.NotFound(new {message="Không tìm thấy camera trong hộ gia đình."}):Results.Ok(new {cameraId=camera,deviceToken=token});
+  });
+  app.MapDelete("/api/guard/devices/{camera}/token",async (string camera,HttpContext ctx,GuardSettings settings)=>{
+   if(!IdentityEndpoints.IsOwner(ctx.User))return Results.StatusCode(403);
+   return await settings.RevokeDevice(ctx.User.FindFirst("tenant_id")!.Value,camera)?Results.NoContent():Results.NotFound();
+  });
   app.MapGet("/api/guard/settings",async (HttpContext ctx,GuardSettings settings,GuardMailer mailer) => {
    var tenant=ctx.User.FindFirst("tenant_id")!.Value;
    return Results.Ok(new GuardSettingsView(await settings.Get(tenant),mailer.Ready));
@@ -84,13 +105,15 @@ static class GuardCameraEndpoints {
    await settings.Set(ctx.User.FindFirst("tenant_id")!.Value,emails);
    return Results.Ok(new {recipientEmails=emails});
   });
-  app.MapGet("/api/guard/device/status",async (HttpContext ctx,GuardSettings settings,GuardMailer mailer) => {
-   if(!DeviceAuthorized(ctx))return Results.Unauthorized();
-   return Results.Ok(new {mailReady=mailer.Ready,recipientConfigured=(await settings.Get("local-demo")).Length>0});
+  app.MapGet("/api/guard/device/status",async (string? camera,HttpContext ctx,GuardSettings settings,GuardMailer mailer) => {
+   var device=await settings.ResolveDevice(DeviceToken(ctx));if(device is null)return Results.Unauthorized();
+   if(camera is not null&&camera!=device.CameraId)return Results.StatusCode(403);
+   return Results.Ok(new {cameraId=device.CameraId,mailReady=mailer.Ready,recipientConfigured=(await settings.Get(device.TenantId)).Length>0});
   });
   app.MapPost("/api/guard/device/photo",async (HttpContext ctx,GuardSettings settings,GuardMailer mailer,IConnectionMultiplexer redis) => {
-   if(!DeviceAuthorized(ctx))return Results.Unauthorized();
-   return await SendPhoto(ctx,"local-demo",settings,mailer,redis);
+   var device=await settings.ResolveDevice(DeviceToken(ctx));if(device is null)return Results.Unauthorized();
+   if(ctx.Request.Query["camera"].ToString()!=device.CameraId)return Results.StatusCode(403);
+   return await SendPhoto(ctx,device.TenantId,settings,mailer,redis);
   });
   app.MapPost("/api/guard/photo",async (HttpContext ctx,GuardSettings settings,GuardMailer mailer,IConnectionMultiplexer redis) => {
    if(!IdentityEndpoints.CanWrite(ctx.User))return Results.StatusCode(403);

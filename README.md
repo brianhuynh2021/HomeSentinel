@@ -60,7 +60,7 @@ python3 tests/journey_integration.py
 python3 tests/phone_camera_integration.py
 ```
 
-The phone camera can detect basic motion, but this feature has **no person detector, ALPR, video or image storage, polygon zone editor, background push, or device-level camera identity**. Fixed named zones and the simulator are demonstrations; the system cannot identify theft or guarantee safety. Only use synthetic data until device access control, encrypted transport, media retention and a real camera integration are designed and implemented.
+The phone browser camera can detect basic motion, but its event flow has **no person detector, ALPR, video or image storage, polygon zone editor, background push, or registered device identity**. Fixed named zones and the simulator are demonstrations; the system cannot identify theft or guarantee safety. Only use synthetic data until encrypted transport, media retention and a real camera integration are designed and implemented.
 
 ## PostgreSQL-backed event gateway
 
@@ -111,6 +111,10 @@ GUARD_SMTP_FROM=your-sender@gmail.com
 Then run `docker compose build api` and `docker compose up -d --no-build` to recreate the local stack with the new settings.
 
 Use an SMTP credential issued for the sending account; do not put it in the UI or commit it. For a Gmail sender, see [Google's app-password guidance](https://support.google.com/mail/answer/185833?hl=en); app passwords require 2-Step Verification and may be unavailable for some account types. Open `http://localhost:8080`, sign in as the household owner, save one to five receiving addresses, and select **Bật canh phòng**. Grant webcam permission, leave the Home view visible and keep the laptop awake. Web recipient addresses are stored per household in PostgreSQL. The standalone Mac guard uses its own local recipient configuration. Only owner/member sessions can send a guard image; the API validates and bounds JPEG uploads to 350 KB. Images are held transiently for email and are not written to the application database or object storage. The sender account is shared by the local deployment, while recipients remain tenant scoped.
+
+For native camera clients, an owner can issue or rotate a credential scoped to one camera with `POST /api/guard/devices/front/token` (replace `front` with `gate` or `back`). The response contains the random bearer token once; store it securely on that camera. Device status uses `GET /api/guard/device/status?camera=front`, and photo uploads use `POST /api/guard/device/photo?camera=front&reason=motion` with the JPEG body and `Authorization: Bearer <device-token>`. A credential for one camera cannot report or upload for another. Revoke it with `DELETE /api/guard/devices/front/token`; provisioning and revocation require the household owner session. PostgreSQL stores only a SHA-256 digest, and rotating the credential invalidates the prior value. These routes provide a device-authentication foundation; they do not turn the browser phone flow into a background camera service.
+
+On an isolated local stack, `python3 tests/guard_device_auth_integration.py` checks household/camera scoping, owner-only provisioning, rotation and revocation. It creates two synthetic households and removes its camera credentials afterward.
 
 This browser-based demo cannot keep monitoring after a tab closes, the browser exits, the laptop sleeps, power fails, or the network is lost. A disabled or covered camera may leave only an older frame or no frame. Audio may be blocked or paused by the browser. SMTP failures are shown in the guard status but are not queued for retry. SMTP acceptance does not guarantee delivery to the inbox; verify with a controlled test. Test with synthetic scenes; do not rely on this as a safety alarm.
 

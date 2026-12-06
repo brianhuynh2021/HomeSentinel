@@ -86,6 +86,7 @@ jobs:
           python3 tests/phone_camera_integration.py
           python3 tests/vehicle_integration.py
           python3 tests/authz_integration.py
+          python3 tests/guard_device_auth_integration.py
           python3 tests/metrics_integration.py
           python3 tests/phone_https_integration.py
           OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4317 docker compose --profile observability up -d --no-build
