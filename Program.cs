@@ -7,6 +7,7 @@ using StackExchange.Redis;
 
 if (args.Contains("--gateway")) { await GatewayApp.Run(args); return; }
 var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 1_048_576);
 Observability.ConfigureLogging(builder.Logging);
 Observability.ConfigureTelemetry(builder.Services,args.Contains("--worker")?"homesentinel-worker":"homesentinel-api");
 var rawDatabase=Environment.GetEnvironmentVariable("DATABASE_URL") ?? "Host=localhost;Port=5432;Database=homesentinel;Username=homesentinel;Password=homesentinel";

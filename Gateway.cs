@@ -7,6 +7,7 @@ using Npgsql;
 static class GatewayApp {
  public static async Task Run(string[] args) {
   var builder=WebApplication.CreateBuilder(args);
+  builder.WebHost.ConfigureKestrel(options=>options.Limits.MaxRequestBodySize=1_048_576);
   Observability.ConfigureLogging(builder.Logging);
   Observability.ConfigureTelemetry(builder.Services,"homesentinel-gateway");
   builder.Services.AddSingleton<GatewayStore>();builder.Services.AddSingleton<GatewayState>();builder.Services.AddHostedService<GatewayPublisher>();

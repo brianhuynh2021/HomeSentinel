@@ -52,6 +52,8 @@ owner=owner_authorization()
 owner_payload=owner.split()[1].split('.')[1]
 owner_tenant=json.loads(base64.urlsafe_b64decode(owner_payload+'='*((4-len(owner_payload)%4)%4)))['tenant_id']
 clear_tenant_request_quota(owner_tenant)
+oversized=request('/api/auth/login','POST',{'username':'x'*1_100_000,'password':'not-used'})
+assert oversized[0]==413,f'edge accepted request body over 1 MiB: HTTP {oversized[0]}'
 code,tenant,_=request('/api/auth/tenants','POST',{'name':'Quota test '+uuid.uuid4().hex[:8]},owner)
 assert code==201,f'could not provision quota test household: {code}'
 code,session,_=request('/api/auth/login','POST',{'username':setting('HOMESENTINEL_USER','demo'),'password':setting('HOMESENTINEL_PASSWORD','local-demo-change-me'),'tenantId':tenant['tenantId']})
