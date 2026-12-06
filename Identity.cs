@@ -38,8 +38,7 @@ sealed class IdentityStore(Database database,HomeSecurity homes,DistributedQuota
   if(!userExists){var salt=RandomNumberGenerator.GetBytes(16);var hash=$"pbkdf2-sha512$600000${Encode(salt)}${Encode(PasswordHash(password,salt))}";await using var seed=new NpgsqlCommand("INSERT INTO auth_users(user_id,username,password_hash) VALUES('local-demo-owner',@username,@hash) ON CONFLICT DO NOTHING",c,tx);seed.Parameters.AddWithValue("username",username);seed.Parameters.AddWithValue("hash",hash);await seed.ExecuteNonQueryAsync();}
   await using var membership=new NpgsqlCommand("INSERT INTO auth_memberships(user_id,tenant_id,role) SELECT user_id,'local-demo','owner' FROM auth_users WHERE username=@username ON CONFLICT DO NOTHING",c,tx);membership.Parameters.AddWithValue("username",username);await membership.ExecuteNonQueryAsync();
   await tx.CommitAsync();
-  var tenants=new List<string>();await using(var list=await database.Open())await using(var q=new NpgsqlCommand("SELECT tenant_id FROM auth_tenants",list))await using(var r=await q.ExecuteReaderAsync())while(await r.ReadAsync())tenants.Add(r.GetString(0));
-  foreach(var tenant in tenants)await homes.ProvisionTenant(tenant);
+  await homes.ProvisionTenant("local-demo");
  }
  public async Task<LoginResult?> Login(LoginInput input) {
   if(string.IsNullOrWhiteSpace(input.Username)||input.Username.Length>64||string.IsNullOrEmpty(input.Password)||input.Password.Length>256) return null;
@@ -77,7 +76,7 @@ sealed class IdentityStore(Database database,HomeSecurity homes,DistributedQuota
   await using var c=await database.Open();await using var tx=await c.BeginTransactionAsync();
   await using(var tenant=new NpgsqlCommand("INSERT INTO auth_tenants(tenant_id,name) VALUES(@id,@name)",c,tx)){tenant.Parameters.AddWithValue("id",id);tenant.Parameters.AddWithValue("name",name);await tenant.ExecuteNonQueryAsync();}
   await using(var membership=new NpgsqlCommand("INSERT INTO auth_memberships(user_id,tenant_id,role) VALUES(@user,@tenant,'owner')",c,tx)){membership.Parameters.AddWithValue("user",userId);membership.Parameters.AddWithValue("tenant",id);await membership.ExecuteNonQueryAsync();}
-  await tx.CommitAsync();await homes.ProvisionTenant(id);return(id,name);
+  await homes.ProvisionTenant(id,c,tx);await tx.CommitAsync();return(id,name);
  }
  public async Task<bool> ChangePassword(string userId,string currentPassword,string newPassword) {
   if(newPassword.Length is <12 or >256)return false;await using var c=await database.Open();
