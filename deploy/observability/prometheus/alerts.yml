@@ -33,6 +33,22 @@ groups:
         annotations:
           summary: "HomeSentinel gateway failed to publish events"
           description: "One or more gateway publish failures occurred during the last five minutes."
+      - alert: HomeSentinelGatewayOutboxBacklog
+        expr: max(homesentinel_gateway_outbox_oldest_pending_age_seconds) > 60 and max(homesentinel_gateway_outbox_pending_events) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "HomeSentinel gateway outbox is not draining"
+          description: "The oldest event has been waiting over 60 seconds; check Kafka health and gateway publisher errors."
+      - alert: HomeSentinelGatewayOutboxMetricsStale
+        expr: time() - max(homesentinel_gateway_outbox_observation_timestamp_seconds) > 45
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "HomeSentinel gateway outbox gauges are stale"
+          description: "Gateway replicas have not refreshed durable backlog measurements; check gateway to PostgreSQL connectivity."
       - alert: HomeSentinelQuotaStoreUnavailable
         expr: sum(increase(homesentinel_quota_store_failures_total[5m])) > 0
         for: 1m

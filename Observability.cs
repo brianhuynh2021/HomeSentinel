@@ -11,7 +11,8 @@ using OpenTelemetry.Trace;
 static class Observability {
  static readonly ActivitySource EventActivities = new("HomeSentinel.Events", "1.0.0");
  public static ActivitySource Events => EventActivities;
- static long requests, requestErrors, requestDurationTicks, processed, duplicates, workerErrors, invalid, published, publishErrors, rateLimited, quotaUnavailable, authVersionUnavailable, enrichmentCompleted, enrichmentAttemptsFailed, enrichmentFailed;
+ static long requests, requestErrors, requestDurationTicks, processed, duplicates, workerErrors, invalid, published, publishErrors, rateLimited, quotaUnavailable, authVersionUnavailable, enrichmentCompleted, enrichmentAttemptsFailed, enrichmentFailed, gatewayOutboxPending;
+ static double gatewayOutboxOldestAgeSeconds, gatewayOutboxObservedAt;
  static readonly double[] durationBounds=[.005,.01,.025,.05,.1,.25,.5,1,2.5,5,10];
  static readonly long[] durationBuckets=new long[durationBounds.Length+1];
  static readonly ConcurrentDictionary<(string Method,string Route,int Status),long> routeRequests=new();
@@ -30,6 +31,7 @@ static class Observability {
  public static void AuthVersionUnavailable() => Interlocked.Increment(ref authVersionUnavailable);
  public static void EnrichmentCompleted() => Interlocked.Increment(ref enrichmentCompleted);
  public static void EnrichmentAttemptFailed(bool terminal) { Interlocked.Increment(ref enrichmentAttemptsFailed); if(terminal)Interlocked.Increment(ref enrichmentFailed); }
+ public static void GatewayOutboxBacklog(long pending,double oldestAgeSeconds) { Interlocked.Exchange(ref gatewayOutboxPending,Math.Max(0,pending)); Interlocked.Exchange(ref gatewayOutboxOldestAgeSeconds,Math.Max(0,oldestAgeSeconds)); Interlocked.Exchange(ref gatewayOutboxObservedAt,DateTimeOffset.UtcNow.ToUnixTimeSeconds()); }
  public static string Render() {
   var b=new StringBuilder();
   void Counter(string name, string help, long value) { b.Append("# HELP ").Append(name).Append(' ').Append(help).Append('\n').Append("# TYPE ").Append(name).Append(" counter\n").Append(name).Append(' ').Append(value.ToString(CultureInfo.InvariantCulture)).Append('\n'); }
@@ -50,6 +52,9 @@ static class Observability {
   Counter("homesentinel_events_invalid_total", "Invalid events successfully sent to dead letter.", Interlocked.Read(ref invalid));
   Counter("homesentinel_gateway_published_total", "Events acknowledged by broker and marked published.", Interlocked.Read(ref published));
   Counter("homesentinel_gateway_publish_errors_total", "Gateway publisher failures.", Interlocked.Read(ref publishErrors));
+  b.Append("# HELP homesentinel_gateway_outbox_pending_events Pending events in the durable gateway outbox.\n# TYPE homesentinel_gateway_outbox_pending_events gauge\nhomesentinel_gateway_outbox_pending_events ").Append(Interlocked.Read(ref gatewayOutboxPending)).Append('\n');
+  b.Append("# HELP homesentinel_gateway_outbox_oldest_pending_age_seconds Age of the oldest pending outbox event.\n# TYPE homesentinel_gateway_outbox_oldest_pending_age_seconds gauge\nhomesentinel_gateway_outbox_oldest_pending_age_seconds ").Append(Interlocked.CompareExchange(ref gatewayOutboxOldestAgeSeconds,0,0).ToString("R",CultureInfo.InvariantCulture)).Append('\n');
+  b.Append("# HELP homesentinel_gateway_outbox_observation_timestamp_seconds Unix time when the gateway outbox gauges were last refreshed.\n# TYPE homesentinel_gateway_outbox_observation_timestamp_seconds gauge\nhomesentinel_gateway_outbox_observation_timestamp_seconds ").Append(Interlocked.CompareExchange(ref gatewayOutboxObservedAt,0,0).ToString("R",CultureInfo.InvariantCulture)).Append('\n');
   Counter("homesentinel_rate_limited_requests_total", "Requests rejected by the shared Redis quota.", Interlocked.Read(ref rateLimited));
   Counter("homesentinel_quota_store_failures_total", "Requests rejected because the shared Redis quota store was unavailable.", Interlocked.Read(ref quotaUnavailable));
   Counter("homesentinel_auth_version_store_failures_total", "Requests rejected because the durable authorization version could not be read.", Interlocked.Read(ref authVersionUnavailable));

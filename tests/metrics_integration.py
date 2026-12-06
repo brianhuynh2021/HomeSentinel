@@ -27,4 +27,9 @@ while time.monotonic() < end:
 else:
     raise AssertionError('event counters did not advance')
 assert metric(gateway, 'homesentinel_http_requests_total') >= 1
+gateway_metrics = read(gateway+'/metrics')
+assert 'homesentinel_gateway_outbox_pending_events ' in gateway_metrics
+assert 'homesentinel_gateway_outbox_oldest_pending_age_seconds ' in gateway_metrics
+assert 'homesentinel_gateway_outbox_observation_timestamp_seconds ' in gateway_metrics
+assert metric(gateway, 'homesentinel_gateway_outbox_observation_timestamp_seconds') > 0
 print('PASS: gateway, worker and synthetic enrichment metrics advance')
