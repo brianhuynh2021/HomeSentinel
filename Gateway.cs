@@ -58,10 +58,7 @@ sealed class GatewayStore {
  END $$;
  DO $$ BEGIN
   IF NOT EXISTS(SELECT 1 FROM gateway_schema_migrations WHERE version=2) THEN
-   INSERT INTO gateway_outbox_totals(shard_id,pending)
-    SELECT shard_id,count(o.seq) FILTER(WHERE o.state='pending')
-    FROM generate_series(0,255) AS g(shard_id) LEFT JOIN gateway_outbox o ON (o.seq % 256)=g.shard_id
-    GROUP BY shard_id ON CONFLICT(shard_id) DO NOTHING;
+   INSERT INTO gateway_outbox_totals(id,pending) SELECT true,count(*) FILTER(WHERE state='pending') FROM gateway_outbox ON CONFLICT(id) DO NOTHING;
    INSERT INTO gateway_schema_migrations(version) VALUES(2);
   END IF;
  END $$;

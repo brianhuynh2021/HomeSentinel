@@ -18,9 +18,10 @@ static class GuardEmails {
 
 sealed class GuardSettings(Database database) {
  public async Task Initialize() {
-  await using var c=await database.Open();
-  await using var q=new NpgsqlCommand("CREATE TABLE IF NOT EXISTS tenant_guard_settings(tenant_id text PRIMARY KEY REFERENCES auth_tenants(tenant_id) ON DELETE CASCADE, recipient_email text NOT NULL)",c);
-  await q.ExecuteNonQueryAsync();
+  await using var c=await database.Open();await using var tx=await c.BeginTransactionAsync();
+  await using(var migrationLock=new NpgsqlCommand("SELECT pg_advisory_xact_lock(918276)",c,tx))await migrationLock.ExecuteNonQueryAsync();
+  await using(var q=new NpgsqlCommand("CREATE TABLE IF NOT EXISTS tenant_guard_settings(tenant_id text PRIMARY KEY REFERENCES auth_tenants(tenant_id) ON DELETE CASCADE, recipient_email text NOT NULL)",c,tx))await q.ExecuteNonQueryAsync();
+  await tx.CommitAsync();
  }
  public async Task<string[]> Get(string tenant) {
   await using var c=await database.Open();
