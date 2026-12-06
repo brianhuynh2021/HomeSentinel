@@ -17,6 +17,8 @@ sealed class IdentityStore(Database database,HomeSecurity homes,DistributedQuota
  readonly byte[] signingKey = LoadSigningKey();
  static byte[] LoadSigningKey(){var configured=Environment.GetEnvironmentVariable("AUTH_SIGNING_KEY");if(string.IsNullOrWhiteSpace(configured))throw new InvalidOperationException("Set a private AUTH_SIGNING_KEY with at least 32 bytes.");var key=Encoding.UTF8.GetBytes(configured);if(key.Length<32)throw new InvalidOperationException("AUTH_SIGNING_KEY must contain at least 32 bytes.");return key;}
  static byte[] PasswordHash(string password, byte[] salt) => Rfc2898DeriveBytes.Pbkdf2(password, salt, 600_000, HashAlgorithmName.SHA512, 64);
+ static string CreateDummyPasswordHash(){var salt=RandomNumberGenerator.GetBytes(16);return $"pbkdf2-sha512$600000${Encode(salt)}${Encode(PasswordHash(Convert.ToHexString(RandomNumberGenerator.GetBytes(32)),salt))}";}
+ static readonly string DummyPasswordHash=CreateDummyPasswordHash();
  static string Encode(byte[] value) => Convert.ToBase64String(value).TrimEnd('=').Replace('+','-').Replace('/','_');
  static byte[] Decode(string value) => Convert.FromBase64String(value.Replace('-','+').Replace('_','/') + new string('=',(4-value.Length%4)%4));
  public async Task Initialize() {
@@ -44,7 +46,7 @@ sealed class IdentityStore(Database database,HomeSecurity homes,DistributedQuota
   await using var c=await database.Open();
   await using var q=new NpgsqlCommand("SELECT u.user_id,u.username,u.password_hash,m.tenant_id,m.role,u.token_version FROM auth_users u JOIN auth_memberships m USING(user_id) WHERE lower(u.username)=lower(@username) AND NOT u.disabled AND (@tenant IS NULL OR m.tenant_id=@tenant) ORDER BY (m.tenant_id='local-demo') DESC,m.tenant_id LIMIT 1",c);
   q.Parameters.AddWithValue("username",input.Username.Trim());q.Parameters.AddWithValue("tenant",NpgsqlTypes.NpgsqlDbType.Text,(object?)input.TenantId??DBNull.Value);
-  await using var r=await q.ExecuteReaderAsync(); if(!await r.ReadAsync()) return null;
+  await using var r=await q.ExecuteReaderAsync(); if(!await r.ReadAsync()){_ = Verify(input.Password,DummyPasswordHash);return null;}
   var id=r.GetString(0);var username=r.GetString(1);var stored=r.GetString(2);var tenant=r.GetString(3);var role=r.GetString(4);var authVersion=r.GetInt32(5);r.Close();
   if(!Verify(input.Password,stored)) return null;
   var expires=DateTimeOffset.UtcNow.AddMinutes(15);var identity=new SessionIdentity(id,username,tenant,role,expires,authVersion);

@@ -38,6 +38,7 @@ public class IdentityTests {
    Assert.False(await singleIdentity.CreateMember(name,password,"missing-tenant","member"));
    Assert.True(await identity.CreateMember(name,password,"local-demo","member"));
    Assert.False(await identity.CreateMember(name,password,"local-demo","member"));
+   Assert.Null(await identity.Login(new LoginInput("missing-"+Guid.NewGuid().ToString("N"),password)));
    var login=await identity.Login(new LoginInput(name,password));Assert.NotNull(login);memberId=login!.User.UserId;
    Assert.True(IdentityEndpoints.CanWrite(identity.ValidateToken(login.AccessToken)!));
    await quota.PrimeAuthVersionAsync(memberId,login.User.AuthVersion);
