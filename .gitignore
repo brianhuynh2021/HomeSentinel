@@ -10,6 +10,7 @@ phone-demo-root.crt
 .ua/
 .guard-build/
 dist/
+.local/
 __pycache__/
 .env
 .env.*

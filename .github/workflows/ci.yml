@@ -60,6 +60,8 @@ jobs:
         run: node tests/ui_history_test.js
       - name: Verify event journey interaction
         run: node tests/ui_journey_test.js
+      - name: Verify multi-tenant load-token provisioning
+        run: python3 tests/provision_load_tenants_test.py
       - name: Build shared app image
         run: docker compose build api
       - name: Start demo
