@@ -9,7 +9,9 @@ public class HomeStoreTests {
   try {
    var connection=new NpgsqlConnectionStringBuilder(baseConnection){SearchPath=schema}.ConnectionString;
    var db=new Database(new Settings(connection,"unused"));var home=new HomeSecurity(db);
-   await db.Initialize();await home.Initialize();await home.ProvisionTenant("second-home");
+   await db.Initialize();await home.Initialize();
+   await using(var indexCheck=new NpgsqlCommand("SELECT EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname=@schema AND indexname='tenant_home_cameras_last_seen')",admin)){indexCheck.Parameters.AddWithValue("schema",schema);Assert.True((bool)(await indexCheck.ExecuteScalarAsync())!);}
+   await home.ProvisionTenant("second-home");
    var rule=new HomeRule(true,true,true,true,23,5,30,false);await home.UpdateRule("local-demo",rule);
    var when=new DateTimeOffset(2026,1,1,1,0,0,TimeSpan.FromHours(7));
    HomeEvent Person(string id,int duration)=>new(id,"front","person_near_vehicle",when,duration,null,"local-demo");
