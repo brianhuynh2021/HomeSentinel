@@ -1,5 +1,5 @@
 -- psql -v tenant_id=... -v keep_days=... [-v apply=true] -f scripts/retain_heartbeats.sql
--- Preview by default. Each invocation handles at most 500 processed heartbeat rows.
+-- Preview by default. Each invocation handles at most 500 processed heartbeat rows and receipts.
 \set ON_ERROR_STOP on
 \if :{?apply}
 \else
@@ -28,6 +28,10 @@ SELECT count(*) AS batch_size FROM expired_heartbeats;
   DELETE FROM home_events legacy USING expired_heartbeats expired, retention_policy policy
   WHERE expired.tenant_id = 'local-demo' AND legacy.event_id = expired.event_id
     AND legacy.type = 'heartbeat' AND legacy.occurred_at < now() - make_interval(days => policy.keep_days);
+  DELETE FROM processed_events legacy USING expired_heartbeats expired
+  WHERE expired.tenant_id = 'local-demo' AND legacy.event_id = expired.event_id;
+  DELETE FROM tenant_processed_events p USING expired_heartbeats expired
+  WHERE (p.tenant_id,p.event_id)=(expired.tenant_id,expired.event_id) AND p.status='processed';
   DELETE FROM tenant_home_events e USING expired_heartbeats expired
   WHERE (e.tenant_id, e.event_id) = (expired.tenant_id, expired.event_id);
   COMMIT;

@@ -10,7 +10,7 @@ public class HomeStoreTests {
    var connection=new NpgsqlConnectionStringBuilder(baseConnection){SearchPath=schema}.ConnectionString;
    var db=new Database(new Settings(connection,"unused"));var home=new HomeSecurity(db);
    await db.Initialize();await home.Initialize();
-   await using(var indexCheck=new NpgsqlCommand("SELECT EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname=@schema AND indexname='tenant_home_cameras_last_seen')",admin)){indexCheck.Parameters.AddWithValue("schema",schema);Assert.True((bool)(await indexCheck.ExecuteScalarAsync())!);}
+   await using(var indexCheck=new NpgsqlCommand("SELECT count(*)=2 FROM pg_indexes WHERE schemaname=@schema AND indexname IN ('tenant_home_cameras_last_seen','tenant_home_heartbeats_retention')",admin)){indexCheck.Parameters.AddWithValue("schema",schema);Assert.True((bool)(await indexCheck.ExecuteScalarAsync())!);}
    await home.ProvisionTenant("second-home");
    var rule=new HomeRule(true,true,true,true,23,5,30,false);await home.UpdateRule("local-demo",rule);
    var when=new DateTimeOffset(2026,1,1,1,0,0,TimeSpan.FromHours(7));
@@ -39,6 +39,8 @@ public class HomeStoreTests {
    Assert.Empty(empty.Items);
    Assert.Empty((await home.Incidents("second-home",null,null,null,null)).Items);
    await using(var c=new NpgsqlConnection(connection)){await c.OpenAsync();await using var update=new NpgsqlCommand("UPDATE tenant_home_cameras SET last_seen=now()-interval '6 minutes' WHERE tenant_id='local-demo' AND camera_id='front'",c);await update.ExecuteNonQueryAsync();}
+   await home.Process(new HomeEvent("stale-heartbeat","front","heartbeat",when,0,null,"local-demo"));
+   await using(var c=new NpgsqlConnection(connection)){await c.OpenAsync();await using var stale=new NpgsqlCommand("SELECT last_seen<now()-interval '5 minutes' FROM tenant_home_cameras WHERE tenant_id='local-demo' AND camera_id='front'",c);Assert.True((bool)(await stale.ExecuteScalarAsync())!);}
    await home.CheckOffline();await home.CheckOffline();
    var offline=(await home.Snapshot("local-demo")).Alerts.Where(x=>x.Title=="Camera mất kết nối").ToList();Assert.Single(offline);
    Assert.Empty((await home.Snapshot("second-home")).Alerts);
