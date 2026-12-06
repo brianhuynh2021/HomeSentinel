@@ -72,16 +72,18 @@ assert all(result[2].get('X-RateLimit-Limit')==str(LIMIT) for result in allowed+
 assert all(int(result[2].get('Retry-After','0'))>0 for result in limited),'429 response omitted Retry-After'
 wait_for_replica_growth(home_429,home_before,len(replicas),4)
 
-# The preceding owner and household logins consume two source-IP attempts; the remaining requests verify shared login throttling.
-brute_username='quota-brute-'+uuid.uuid4().hex[:8]
+# Reset only login-quota keys after setup so elapsed time or setup logins cannot move
+# this assertion across a fixed-window boundary. Distinct usernames isolate the
+# shared source-IP limit across API replicas.
+clear_login_quotas()
 login_429='homesentinel_http_route_requests_total{job="homesentinel-api",method="POST",route="/api/auth/login",status="429"}'
 login_before=prometheus_vector(login_429)
-attempts=[request('/api/auth/login','POST',{'username':brute_username,'password':'definitely-wrong'}) for _ in range(LOGIN_LIMIT+2)]
+attempts=[request('/api/auth/login','POST',{'username':'quota-ip-'+uuid.uuid4().hex[:8],'password':'definitely-wrong'}) for _ in range(LOGIN_LIMIT+4)]
 unauthorized=sum(result[0]==401 for result in attempts)
 login_limited=[result for result in attempts if result[0]==429]
-assert unauthorized==LOGIN_LIMIT-2 and len(login_limited)==4,'login attempts did not consume the shared username/source-IP quota'
+assert unauthorized==LOGIN_LIMIT and len(login_limited)==4,'login attempts did not enforce the shared source-IP quota'
 assert all(int(result[2].get('Retry-After','0'))>0 for result in login_limited),'login rate limit did not return throttles with Retry-After'
-wait_for_replica_growth(login_429,login_before,1,4)
+wait_for_replica_growth(login_429,login_before,len(replicas),4)
 
 try:
     subprocess.run(['docker','compose','stop','redis'],check=True,stdout=subprocess.DEVNULL)
