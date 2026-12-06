@@ -213,7 +213,7 @@ sequenceDiagram
 
 `202 queued_locally` means the outbox insert committed; it does **not** mean Kafka or the worker has processed the event. A paused tenant keeps its row pending. Multiple publishers lock different cameras concurrently; an earlier pending row prevents a later event for the same tenant/camera from being claimed. The database transaction stays open through Kafka publish and the `published` update, bounding duplicate risk to a crash after Kafka ACK. Kafka's idempotent producer does not make the PostgreSQL outbox and Kafka one atomic transaction. Direct `/events` uses the trusted local boundary shown above; `/api/home/events` publishes straight to Kafka and bypasses this outbox.
 
-The gateway maintains `gateway_outbox_stats` per tenant/camera in the same database transaction as enqueue and publish. The status endpoint sums the camera-level counters instead of counting every historical outbox row. A one-time, advisory-locked migration backfills camera IDs and counters for existing rows. This bounds status work by the household's camera count, though the outbox still needs an explicit retention/archive policy for long-running deployments.
+The gateway maintains `gateway_outbox_stats` per tenant/camera in the same database transaction as enqueue and publish. The status endpoint sums the camera-level counters instead of counting every historical outbox row. A one-time, advisory-locked migration backfills camera IDs and counters for existing rows. This bounds status work by the household's camera count. Operators can preview and delete up to 500 old published payload rows per run with `scripts/retain_gateway_outbox.sql`; pending rows and the separate processed event history are not selected. There is no automatic retention or archive policy for long-running deployments.
 
 ## 3. Consume, validate, apply rules and commit
 
@@ -355,7 +355,7 @@ flowchart LR
 
 ## Limits of this implementation
 
-- PostgreSQL must be available for the gateway to accept new events. If Kafka is unavailable or forwarding is paused, accepted events stay pending in the outbox; there is no automatic outbox retention policy.
+- PostgreSQL must be available for the gateway to accept new events. If Kafka is unavailable or forwarding is paused, accepted events stay pending in the outbox; old published payloads have preview-first manual cleanup, not automatic retention.
 - The default stack has one broker, database, cache and gateway. The scale profile can run multiple API, worker and gateway processes, but broker/database/cache/edge remain singletons and local replicas do not establish high availability or a measured throughput target.
 - There is no RTSP ingestion, video storage, real ALPR, external AI provider or production cloud deployment. The Kubernetes bundle is a local demonstration, not verified failover.
 - API access is authenticated and tenant-scoped, except the separately token-protected local device routes. Direct gateway access assumes a trusted local network boundary; browser cameras have no separate device identity.

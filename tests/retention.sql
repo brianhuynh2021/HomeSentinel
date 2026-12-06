@@ -27,11 +27,28 @@ DO $$ BEGIN
      OR (SELECT count(*) FROM tenant_processed_events) <> 4
   THEN RAISE EXCEPTION 'retention scope or replay receipts changed'; END IF;
 END $$;
-CREATE TEMP TABLE gateway_outbox(seq bigint PRIMARY KEY,state text,traceparent text,tracestate text);
-INSERT INTO gateway_outbox VALUES (1,'pending','trace','state'),(2,'published','trace','state');
+CREATE TEMP TABLE gateway_outbox(seq bigint PRIMARY KEY,state text,traceparent text,tracestate text,published_at text);
+INSERT INTO gateway_outbox VALUES
+  (1,'pending','trace','state',NULL),
+  (2,'published','trace','state',to_char((now()-interval '40 days') AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US')||'0+00:00'),
+  (3,'published','trace','state',to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US')||'0+00:00');
 \ir ../scripts/clear_published_trace_context.sql
 DO $$ BEGIN
   IF (SELECT count(*) FROM gateway_outbox WHERE state='pending' AND traceparent='trace' AND tracestate='state') <> 1
-     OR (SELECT count(*) FROM gateway_outbox WHERE state='published' AND traceparent IS NULL AND tracestate IS NULL) <> 1
+     OR (SELECT count(*) FROM gateway_outbox WHERE state='published' AND traceparent IS NULL AND tracestate IS NULL) <> 2
   THEN RAISE EXCEPTION 'wrong trace context scrubbed'; END IF;
+END $$;
+\set keep_days 30
+\ir ../scripts/retain_gateway_outbox.sql
+DO $$ BEGIN
+  IF (SELECT count(*) FROM gateway_outbox) <> 3 THEN RAISE EXCEPTION 'outbox preview changed data'; END IF;
+END $$;
+\set apply true
+\ir ../scripts/retain_gateway_outbox.sql
+\ir ../scripts/retain_gateway_outbox.sql
+DO $$ BEGIN
+  IF EXISTS (SELECT FROM gateway_outbox WHERE seq=2)
+     OR (SELECT count(*) FROM gateway_outbox WHERE state='pending') <> 1
+     OR (SELECT count(*) FROM gateway_outbox WHERE state='published') <> 1
+  THEN RAISE EXCEPTION 'outbox retention removed pending/recent data or was not idempotent'; END IF;
 END $$;

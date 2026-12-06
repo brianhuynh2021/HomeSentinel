@@ -69,7 +69,7 @@ Ví dụ xuyên suốt: người dùng chọn camera `gate`, tạo event giả l
 7. `GET /api/gateway/events/{eventId}` đọc trạng thái outbox theo tenant. `pending` nghĩa là còn chờ gửi; `published` nghĩa là Kafka đã ACK và gateway đã cập nhật row. Không trạng thái nào ở đây chứng minh worker xử lý xong.
 8. Trạng thái tổng hợp dùng `gateway_outbox_stats` theo tenant/camera. Enqueue và publish cập nhật bộ đếm trong cùng transaction với outbox, nên dashboard không phải đếm toàn bộ lịch sử event mỗi lần poll.
 
-**Vì sao thiết kế vậy:** Nếu gửi Kafka trước rồi mới lưu DB, gateway có thể mất dấu event khi broker không sẵn sàng. Outbox cho phép nhận và lưu event trong PostgreSQL trước, rồi worker nền thử gửi sau. Đổi lại, PostgreSQL phải hoạt động để nhận event; bảng outbox hiện chưa có chính sách retention tự động.
+**Vì sao thiết kế vậy:** Nếu gửi Kafka trước rồi mới lưu DB, gateway có thể mất dấu event khi broker không sẵn sàng. Outbox cho phép nhận và lưu event trong PostgreSQL trước, rồi worker nền thử gửi sau. Đổi lại, PostgreSQL phải hoạt động để nhận event. Operator có thể preview và xóa theo batch các payload đã publish bằng `scripts/retain_gateway_outbox.sql`; hiện không có retention tự động.
 
 **Ranh giới bảo mật cần nói thật:** Gateway `/events` trực tiếp không xác thực bearer. Nó được bind loopback cho trusted local sender. Không được xem đó là endpoint công khai an toàn; đường browser đi qua API proxy mới áp dụng auth/role/quota.
 
