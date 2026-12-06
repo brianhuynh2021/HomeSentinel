@@ -28,7 +28,7 @@ builder.Services.AddSingleton<IVehicleEnricher, SyntheticVehicleEnricher>();
 var redisOptions=ConfigurationOptions.Parse(Environment.GetEnvironmentVariable("REDIS_URL")??"localhost:6379");redisOptions.AbortOnConnectFail=false;redisOptions.ConnectTimeout=3000;redisOptions.SyncTimeout=3000;redisOptions.AsyncTimeout=3000;
 builder.Services.AddSingleton<IConnectionMultiplexer>(_=>ConnectionMultiplexer.Connect(redisOptions));
 builder.Services.AddSingleton<DistributedQuota>();
-builder.Services.AddHttpClient("gateway", client => { client.BaseAddress = new Uri(Environment.GetEnvironmentVariable("GATEWAY_URL") ?? "http://localhost:8081"); client.Timeout = TimeSpan.FromSeconds(8); });
+builder.Services.AddHttpClient("gateway", client => { client.BaseAddress = new Uri(Environment.GetEnvironmentVariable("GATEWAY_URL") ?? "http://localhost:8081"); client.Timeout = TimeSpan.FromSeconds(8);client.DefaultRequestHeaders.Authorization=new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer",GatewayInternalAuth.RequiredToken()); });
 if (args.Contains("--worker")) { builder.Services.AddHostedService<HomeWorker>(); builder.Services.AddHostedService<VehicleEnrichmentWorker>(); }
 var app = builder.Build();
 Observability.Configure(app);

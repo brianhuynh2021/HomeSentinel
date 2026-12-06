@@ -71,7 +71,7 @@ Ví dụ xuyên suốt: người dùng chọn camera `gate`, tạo event giả l
 
 **Vì sao thiết kế vậy:** Nếu gửi Kafka trước rồi mới lưu DB, gateway có thể mất dấu event khi broker không sẵn sàng. Outbox cho phép nhận và lưu event trong PostgreSQL trước, rồi worker nền thử gửi sau. Đổi lại, PostgreSQL phải hoạt động để nhận event. Operator có thể preview và xóa theo batch các payload đã publish bằng `scripts/retain_gateway_outbox.sql`; hiện không có retention tự động.
 
-**Ranh giới bảo mật cần nói thật:** Gateway `/events` trực tiếp không xác thực bearer. Nó được bind loopback cho trusted local sender. Không được xem đó là endpoint công khai an toàn; đường browser đi qua API proxy mới áp dụng auth/role/quota.
+**Ranh giới bảo mật cần nói thật:** Gateway trực tiếp yêu cầu bearer token service-to-service riêng, không chấp nhận phiên người dùng hay tenant do browser tự khai. API proxy xác thực user, kiểm tra role/quota, rồi gắn tenant từ session trước khi gọi gateway. Token nội bộ có quyền trên toàn gateway; giữ nó trong secret store và chỉ cho API/gateway truy cập.
 
 **Nói với nhà tuyển dụng:** “API xác thực rồi gắn tenant từ token. Gateway validate event và commit vào PostgreSQL outbox trước khi trả 202. Vì vậy 202 chỉ là xác nhận lưu cục bộ, không phải Kafka hay worker đã xong. Khóa tenant cộng event ID giúp xử lý retry ở cửa nhận.”
 

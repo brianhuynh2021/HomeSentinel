@@ -2,13 +2,15 @@
 """Docker integration: persisted outbox, duplicate conflict and real broker outage."""
 import json, subprocess, time, urllib.request, urllib.error, uuid
 from datetime import datetime, timezone
-from auth_client import owner_authorization
+from auth_client import owner_authorization, setting
 GATEWAY='http://localhost:8081'; API='http://localhost:8080';TENANT='local-demo'
 def request(base,method,path,body=None):
- req=urllib.request.Request(base+path,None if body is None else json.dumps(body).encode(),{'Content-Type':'application/json','Authorization':owner_authorization()},method=method)
+ auth=setting('GATEWAY_INTERNAL_TOKEN') if base==GATEWAY else owner_authorization().removeprefix('Bearer ')
+ req=urllib.request.Request(base+path,None if body is None else json.dumps(body).encode(),{'Content-Type':'application/json','Authorization':'Bearer '+auth},method=method)
  try:
   with urllib.request.urlopen(req,timeout=15) as r:return r.status,json.loads(r.read())
- except urllib.error.HTTPError as e:return e.code,json.loads(e.read())
+ except urllib.error.HTTPError as e:
+  raw=e.read();return e.code,json.loads(raw) if raw else None
 def wait(predicate,timeout=90):
  end=time.monotonic()+timeout;error=None
  while time.monotonic()<end:
@@ -22,6 +24,7 @@ def new_event():return {'eventId':str(uuid.uuid4()),'cameraId':'back','type':'he
 def status():return request(GATEWAY,'GET','/status?tenantId='+TENANT)[1]
 def processed(event):return request(API,'GET','/api/events/'+event['eventId'])[0]==200
 wait(lambda:request(GATEWAY,'GET','/health')[0]==200)
+assert request(GATEWAY,'GET','/status?tenantId='+TENANT)[0]==401, 'direct gateway status was not authenticated'
 initial_paused=status()['paused']
 try:
  # The simulation pause is durable, as is the queue itself.

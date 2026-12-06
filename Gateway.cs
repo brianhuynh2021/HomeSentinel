@@ -1,6 +1,8 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
 using Confluent.Kafka;
 using Npgsql;
 
@@ -11,7 +13,14 @@ static class GatewayApp {
   Observability.ConfigureLogging(builder.Logging);
   Observability.ConfigureTelemetry(builder.Services,"homesentinel-gateway");
   builder.Services.AddSingleton<GatewayStore>();builder.Services.AddSingleton<GatewayState>();builder.Services.AddHostedService<GatewayPublisher>();
-  var app=builder.Build();Observability.Configure(app);await app.Services.GetRequiredService<GatewayStore>().Initialize();
+  var app=builder.Build();
+  var internalToken=GatewayInternalAuth.RequiredToken();
+  app.Use(async (context,next)=>{
+   if(context.Request.Path.Value is "/health" or "/livez" or "/metrics"){await next();return;}
+   if(!GatewayInternalAuth.IsAuthorized(context,internalToken)){context.Response.StatusCode=401;context.Response.Headers.WWWAuthenticate="Bearer";return;}
+   await next();
+  });
+  Observability.Configure(app);await app.Services.GetRequiredService<GatewayStore>().Initialize();
   app.MapGet("/health",()=>Results.Ok(new {status="ok", storage="postgresql"}));
   app.MapGet("/status",async (string tenantId,GatewayStore store,GatewayState state)=>Results.Ok(await store.Status(tenantId,state)));
   app.MapGet("/events/{id}",async (string id,string tenantId,GatewayStore store)=>await store.EventStatus(tenantId,id) is { } status ? Results.Ok(status) : Results.NotFound(new {message="Không tìm thấy event trên gateway."}));
@@ -21,6 +30,15 @@ static class GatewayApp {
   });
   app.MapPut("/connection",async (GatewayControl input,string tenantId,GatewayStore store)=>{await store.SetPaused(tenantId,input.Paused);return Results.Ok(new {paused=input.Paused});});
   await app.RunAsync();
+ }
+}
+static class GatewayInternalAuth {
+ public static string RequiredToken(){var token=Environment.GetEnvironmentVariable("GATEWAY_INTERNAL_TOKEN");if(string.IsNullOrWhiteSpace(token)||Encoding.UTF8.GetByteCount(token)<32)throw new InvalidOperationException("Set a private GATEWAY_INTERNAL_TOKEN with at least 32 bytes.");return token;}
+ public static bool IsAuthorized(HttpContext context,string expected){
+  var header=context.Request.Headers.Authorization.ToString();
+  if(!header.StartsWith("Bearer ",StringComparison.Ordinal))return false;
+  var supplied=Encoding.UTF8.GetBytes(header[7..]);var actual=Encoding.UTF8.GetBytes(expected);
+  return supplied.Length==actual.Length&&CryptographicOperations.FixedTimeEquals(supplied,actual);
  }
 }
 record GatewayControl(bool Paused);

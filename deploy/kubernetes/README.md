@@ -1,6 +1,6 @@
 # Local Kubernetes demonstration
 
-This bundle runs the API, gateway, worker, PostgreSQL, Redis and Kafka in a local cluster. API, gateway and worker start with two replicas. Gateway publishers claim rows with PostgreSQL `FOR UPDATE SKIP LOCKED` and keep one event in order per tenant/camera; the transaction is held through Kafka acknowledgement. All database and broker storage here is **ephemeral**: restarting or replacing a stateful pod can destroy its data. Use synthetic data only. It is a learning/demo configuration, not a production deployment or evidence of high availability. The services are ClusterIP only; Redis, Kafka and the trusted gateway have no independent authentication. Do not expose the cluster to an untrusted network.
+This bundle runs the API, gateway, worker, PostgreSQL, Redis and Kafka in a local cluster. API, gateway and worker start with two replicas. Gateway publishers claim rows with PostgreSQL `FOR UPDATE SKIP LOCKED` and keep one event in order per tenant/camera; the transaction is held through Kafka acknowledgement. API-to-gateway calls use a shared internal bearer token; Redis and Kafka do not have independent authentication. All database and broker storage here is **ephemeral**: restarting or replacing a stateful pod can destroy its data. Use synthetic data only. It is a learning/demo configuration, not a production deployment or evidence of high availability. The services are ClusterIP only. Do not expose the cluster to an untrusted network.
 
 Prerequisites: Docker, `kubectl`, `kind`, Python 3, sufficient free disk/memory and a working Docker daemon. These commands create a separate `homesentinel-local` kind cluster; do not point them at an existing cluster. A previous attempt on a 16 GiB Mac temporarily consumed about 8 GiB of available disk and increased swap during image loading; it was stopped before the application rollout. Leave substantial extra headroom (for example, more than 10 GiB free) and monitor disk and memory throughout. This is an observation and a conservative starting point, not a guaranteed requirement. Stop the experiment if the host approaches its limits.
 
@@ -28,7 +28,7 @@ password=secrets.token_hex(20)
 app_password=secrets.token_hex(20)
 fd=os.open('.env.k8s',os.O_WRONLY | os.O_CREAT | os.O_EXCL,0o600)
 with os.fdopen(fd,'w') as output:
-    output.write('POSTGRES_PASSWORD='+password+'\nDATABASE_URL=Host=postgres;Port=5432;Database=homesentinel;Username=homesentinel;Password='+password+'\nAUTH_SIGNING_KEY='+secrets.token_hex(32)+'\nHOMESENTINEL_USER=demo\nHOMESENTINEL_PASSWORD='+app_password+'\n')
+    output.write('POSTGRES_PASSWORD='+password+'\nDATABASE_URL=Host=postgres;Port=5432;Database=homesentinel;Username=homesentinel;Password='+password+'\nAUTH_SIGNING_KEY='+secrets.token_hex(32)+'\nGATEWAY_INTERNAL_TOKEN='+secrets.token_hex(32)+'\nHOMESENTINEL_USER=demo\nHOMESENTINEL_PASSWORD='+app_password+'\n')
 PY
 kubectl -n homesentinel create secret generic homesentinel-secrets --from-env-file=.env.k8s
 kubectl -n homesentinel apply -f deploy/kubernetes/local.json

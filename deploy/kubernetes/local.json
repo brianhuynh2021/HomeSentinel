@@ -339,6 +339,15 @@
                         "key": "DATABASE_URL"
                       }
                     }
+                  },
+                  {
+                    "name": "GATEWAY_INTERNAL_TOKEN",
+                    "valueFrom": {
+                      "secretKeyRef": {
+                        "name": "homesentinel-secrets",
+                        "key": "GATEWAY_INTERNAL_TOKEN"
+                      }
+                    }
                   }
                 ],
                 "resources": {
@@ -446,6 +455,15 @@
                       "secretKeyRef": {
                         "name": "homesentinel-secrets",
                         "key": "AUTH_SIGNING_KEY"
+                      }
+                    }
+                  },
+                  {
+                    "name": "GATEWAY_INTERNAL_TOKEN",
+                    "valueFrom": {
+                      "secretKeyRef": {
+                        "name": "homesentinel-secrets",
+                        "key": "GATEWAY_INTERNAL_TOKEN"
                       }
                     }
                   },

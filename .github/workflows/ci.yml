@@ -28,6 +28,7 @@ jobs:
       TEST_DATABASE_URL: Host=localhost;Port=5432;Database=test;Username=test;Password=test
       TEST_REDIS_URL: localhost:6379
       AUTH_SIGNING_KEY: ci-only-signing-key-not-for-production-123456789
+      GATEWAY_INTERNAL_TOKEN: ci-only-gateway-token-not-for-production-123456789
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -48,6 +49,7 @@ jobs:
     timeout-minutes: 15
     env:
       AUTH_SIGNING_KEY: ci-only-signing-key-not-for-production-123456789
+      GATEWAY_INTERNAL_TOKEN: ci-only-gateway-token-not-for-production-123456789
     steps:
       - uses: actions/checkout@v4
       - name: Verify PWA shell routing
@@ -99,6 +101,7 @@ jobs:
     timeout-minutes: 20
     env:
       AUTH_SIGNING_KEY: ci-only-signing-key-not-for-production-123456789
+      GATEWAY_INTERNAL_TOKEN: ci-only-gateway-token-not-for-production-123456789
       API_REQUESTS_PER_MINUTE: "10000"
       EXPECTED_RATE_LIMIT: "8"
       PROMETHEUS_URL: http://localhost:9090

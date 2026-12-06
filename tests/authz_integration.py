@@ -4,6 +4,7 @@ import base64, datetime, json, os, time, urllib.error, urllib.request, uuid
 from auth_client import clear_login_quotas, owner_authorization, setting
 
 BASE=os.environ.get('HOMESENTINEL_URL','http://localhost:8080').rstrip('/')
+GATEWAY=os.environ.get('TEST_GATEWAY_URL','http://localhost:8081').rstrip('/')
 OWNER=setting('HOMESENTINEL_USER','demo')
 OWNER_PASSWORD=setting('HOMESENTINEL_PASSWORD','local-demo-change-me')
 clear_login_quotas()
@@ -27,8 +28,17 @@ def request(path,method='GET',body=None,authorization=None):
         except ValueError: data=None
         return error.code,data
 
+def direct_gateway_status(authorization=None):
+    headers={'Authorization':authorization} if authorization else {}
+    req=urllib.request.Request(GATEWAY+'/status?tenantId=local-demo',headers=headers)
+    try:
+        with urllib.request.urlopen(req,timeout=5) as response:return response.status
+    except urllib.error.HTTPError as error:return error.code
+
 try:
     assert request('/api/home')[0]==401, 'unauthenticated request was accepted'
+    assert direct_gateway_status()==401, 'direct gateway access without a service token was accepted'
+    assert direct_gateway_status(owner)==401, 'user bearer token was accepted as gateway service authentication'
     assert request('/api/auth/login','POST',{'username':OWNER,'password':'wrong'})[0]==401, 'invalid password was accepted'
     if setting('ALLOW_DEMO_BASIC_AUTH','false').lower()!='true':
         assert request('/api/home',authorization='Basic '+base64.b64encode(f'{OWNER}:{OWNER_PASSWORD}'.encode()).decode())[0]==401, 'legacy Basic auth should be disabled by default'
