@@ -25,7 +25,7 @@ The [current architecture diagrams](architecture.md) show the deployed component
 
 Typical flow: browser/simulator → API proxy → gateway outbox → Kafka `home-events` → worker → PostgreSQL → API/dashboard. The `/api/home/events` endpoint sends directly to Kafka for testing and bypasses the outbox. The gateway acknowledges after saving to the outbox; Kafka acknowledgement does not mean the worker has processed the event. Redelivery can occur, and processing uses event IDs to avoid duplicate effects.
 
-Consider these constraints when changing the system: the gateway has a single publisher and no automatic outbox retention; PostgreSQL is required to accept events; Kafka or worker outages create a backlog; Redis failures cause protected API requests to fail closed; and the default stack uses single instances, so it does not establish high availability. The phone camera depends on page visibility, device behavior, and browser permissions. See the README for specific limits and configuration.
+Consider these constraints when changing the system: gateway replicas coordinate outbox claims with PostgreSQL row locks held until Kafka ACK and database commit; no automatic outbox retention exists; PostgreSQL is required to accept events; Kafka or worker outages create a backlog; Redis failures cause protected API requests to fail closed; and local stateful services still run as single instances, so the stack does not establish high availability. The phone camera depends on page visibility, device behavior, and browser permissions. See the README for specific limits and configuration.
 
 ## 2. Design: define the problem before the solution
 

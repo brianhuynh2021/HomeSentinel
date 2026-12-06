@@ -18,7 +18,7 @@ The [current architecture and event-flow diagrams](architecture.md) map the impl
 
 ## Gateway storage decision
 
-The gateway now stores its outbox in PostgreSQL. It accepts events only after the database commits them and retries publication when Kafka is unavailable. PostgreSQL availability is required to accept new events. The previous SQLite volume is preserved but is not automatically migrated. The gateway remains a single publisher: concurrent replicas are not yet coordinated. The job posting does not disclose Motorola's internal architecture, so this design demonstrates the listed technologies rather than claiming to duplicate its platform.
+The gateway now stores its outbox in PostgreSQL. It accepts events only after the database commits them and retries publication when Kafka is unavailable. Multiple publisher replicas coordinate with `FOR UPDATE SKIP LOCKED` and preserve sequence per tenant/camera; PostgreSQL availability is required to accept new events. The previous SQLite volume is preserved but is not automatically migrated. The job posting does not disclose Motorola's internal architecture, so this design demonstrates the listed technologies rather than claiming to duplicate its platform.
 
 ## Remaining verification and work
 

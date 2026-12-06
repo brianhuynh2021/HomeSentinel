@@ -74,7 +74,7 @@ Simulated camera → local gateway → PostgreSQL outbox → Kafka → .NET home
 
 To demonstrate: open **An ninh tại nhà**, click **Mô phỏng mất kết nối**, submit one or more simulated camera events, then observe **EVENT ĐANG CHỜ**. Click **Kết nối lại Kafka**; the pending count falls after Kafka acknowledges each publish and the worker eventually shows the event. The simulation pauses forwarding; it does not disconnect the physical network and a publish already in flight may still finish. Gateway and Kafka connection status are polled every five seconds while that page is open.
 
-The gateway responds only after committing the event to PostgreSQL. A single sender publishes pending records in insertion order and marks them published after the Kafka acknowledgement. If it crashes between publish and marking, the same event ID can be sent again; the worker's PostgreSQL uniqueness constraint prevents duplicate effects. The gateway rejects reuse of an ID with different content. **Published means Kafka acknowledged the message, not that the consumer finished processing it.** `GET /api/events/{id}` checks the latter. Broker status is a periodically refreshed connectivity observation and can briefly lag behind reality.
+The gateway responds only after committing the event to PostgreSQL. Multiple publishers claim pending rows in short-lived order using row locks with `SKIP LOCKED`; they hold a row lock until Kafka acknowledges and the published state commits. Claims preserve sequence per tenant and camera, while different cameras can publish concurrently. If a process stops between Kafka ACK and PostgreSQL commit, the row becomes pending again and may be published twice; the worker's PostgreSQL uniqueness constraint prevents duplicate effects. The gateway rejects reuse of an ID with different content. **Published means Kafka acknowledged the message, not that the consumer finished processing it.** `GET /api/events/{id}` checks the latter.
 
 ```bash
 python3 tests/gateway_integration.py
@@ -175,12 +175,14 @@ To verify the shared quota and fail-closed Redis behavior, set a low temporary t
 
 ```bash
 docker compose build api
-API_REQUESTS_PER_MINUTE=8 docker compose -f compose.yaml -f compose.scale.yaml --profile observability up -d --no-build --scale api=2 --scale worker=3
+GATEWAY_PUBLISH_INTERVAL_MS=100 API_REQUESTS_PER_MINUTE=8 docker compose -f compose.yaml -f compose.scale.yaml --profile observability up -d --no-build --scale api=2 --scale worker=3 --scale gateway=2
 PROMETHEUS_URL=http://localhost:9090 EXPECTED_RATE_LIMIT=8 python3 tests/quota_integration.py
-API_REQUESTS_PER_MINUTE=10000 docker compose -f compose.yaml -f compose.scale.yaml --profile observability up -d --no-build --scale api=2 --scale worker=3
+GATEWAY_PUBLISH_INTERVAL_MS=100 API_REQUESTS_PER_MINUTE=10000 docker compose -f compose.yaml -f compose.scale.yaml --profile observability up -d --no-build --scale api=2 --scale worker=3 --scale gateway=2
 ```
 
 The integration check creates one household, clears only the local login-quota keys, and stops/restarts the local Redis container; do not run it while another local task depends on Redis.
+
+With at least two gateway replicas and Prometheus running, `python3 tests/gateway_replica_integration.py` verifies both replicas publish concurrently, pauses the tenant queue, enqueues duplicate-safe synthetic events, stops one gateway, and confirms its peer drains the backlog without duplicating event effects. It restarts the stopped container during cleanup. `GATEWAY_PUBLISH_INTERVAL_MS=100` makes concurrent publisher activity observable during this short test.
 
 For a local end-to-end load probe, run `EVENTS=100 CONCURRENCY=20 python3 scripts/load_test.py`. It sends synthetic heartbeats through the gateway, retries edge HTTP 429 responses with backoff, and reports acknowledgement/completion percentiles and throttle counts. Polling and client concurrency affect the measurements, and the script creates persisted events. The [system design doc](docs/system-design-100m.md) records one 100-event reference run. Results are exploratory and do not establish production capacity, p99 SLOs, or 99.99% availability.
 
@@ -207,20 +209,20 @@ API, worker and gateway write JSON console logs. HTTP 5xx, exceptions and reques
 
 ## Local scale profile
 
-The base Compose profile provisions `home-events` with 12 partitions (replication factor 1 for single-node local testing), allowing up to 12 active consumers in one consumer group. Try multiple stateless API replicas behind the local Nginx edge and multiple workers:
+The base Compose profile provisions `home-events` with 12 partitions (replication factor 1 for single-node local testing), allowing up to 12 active consumers in one consumer group. Try multiple stateless API and gateway replicas behind the local Nginx edge and multiple workers:
 
 ```bash
 docker compose build api
-docker compose -f compose.yaml -f compose.scale.yaml up -d --no-build --scale api=2 --scale worker=3
+GATEWAY_PUBLISH_INTERVAL_MS=100 docker compose -f compose.yaml -f compose.scale.yaml up -d --no-build --scale api=2 --scale worker=3 --scale gateway=2
 ```
 
 To run the same scale experiment with Prometheus and Grafana, add `--profile observability` before `up`:
 
 ```bash
-docker compose -f compose.yaml -f compose.scale.yaml --profile observability up -d --no-build --scale api=2 --scale worker=3
+GATEWAY_PUBLISH_INTERVAL_MS=100 docker compose -f compose.yaml -f compose.scale.yaml --profile observability up -d --no-build --scale api=2 --scale worker=3 --scale gateway=2
 ```
 
-The scale override removes the direct API host port and exposes the Nginx edge at `http://localhost:8080`. The edge applies a per-source-IP limit of 30 API requests/second with a burst of 60, caps each source at 40 concurrent connections, and adds basic browser security headers. Redis backs the per-tenant request and login quotas shared across API replicas; the edge limit remains local to this one Nginx instance. `REDIS_URL` is configurable for a managed Redis endpoint; production should use authenticated TLS and a highly available deployment. Each API process caps its PostgreSQL pool at 10 by default (`DB_POOL_MAX`). These are local safeguards; they are not a highly available quota service, connection pooler or substitute for an external WAF. The gateway and stateful services remain single instances. This is a concurrency experiment only. One broker with replication factor 1, one PostgreSQL primary, one Redis node, one gateway, one host and no load balancer HA cannot establish production scalability or availability. Do not scale gateway replicas: its publisher currently does not coordinate claims across replicas, so additional replicas can publish duplicates. The 100-million-user and billion-request figures in the design doc remain workload assumptions and goals, not capacity demonstrated by this repository.
+The scale override removes the direct API and gateway host ports, exposes the Nginx edge at `http://localhost:8080`, and lets the API reach all gateway replicas through Docker DNS. The edge applies a per-source-IP limit of 30 API requests/second with a burst of 60, caps each source at 40 concurrent connections, and adds browser security headers. Redis backs the per-tenant request and login quotas shared across API replicas; the edge limit remains local to this one Nginx instance. Gateway replicas claim pending outbox rows with PostgreSQL row locks; only the oldest pending event per tenant/camera can be claimed, allowing concurrent cameras while keeping each camera's sequence. The lock is held through Kafka ACK and the PostgreSQL state update; a crash after ACK may still cause redelivery, which the worker's event ledger makes idempotent. API, worker and gateway use the `DB_POOL_MAX` connection cap, default 10 per process. At two API, three worker and two gateway replicas this allows up to 70 pooled app connections against the local PostgreSQL default of 100, leaving room for monitoring and administration; increasing replicas requires a connection budget or pooler. `REDIS_URL` is configurable for a managed Redis endpoint; production should use authenticated TLS and a highly available deployment. These are local safeguards; they are not a highly available quota service or substitute for an external WAF. Kafka, PostgreSQL, Redis, the edge, and host remain single instances. This is a concurrency and process-recovery experiment, not capacity evidence. The 100-million-user and billion-request figures in the design doc remain workload assumptions and goals, not capacity demonstrated by this repository.
 
 ## Synthetic vehicle enrichment (local demo)
 

@@ -97,15 +97,15 @@ jobs:
     timeout-minutes: 20
     env:
       AUTH_SIGNING_KEY: ci-only-signing-key-not-for-production-123456789
-      API_REQUESTS_PER_MINUTE: "8"
+      API_REQUESTS_PER_MINUTE: "10000"
       EXPECTED_RATE_LIMIT: "8"
       PROMETHEUS_URL: http://localhost:9090
     steps:
       - uses: actions/checkout@v4
       - name: Build shared application image
         run: docker compose build api
-      - name: Start two API replicas and monitoring
-        run: docker compose -f compose.yaml -f compose.scale.yaml --profile observability up -d --no-build --scale api=2 --scale worker=3
+      - name: Start scaled APIs, workers, gateways and monitoring
+        run: GATEWAY_PUBLISH_INTERVAL_MS=100 docker compose -f compose.yaml -f compose.scale.yaml --profile observability up -d --no-build --scale api=2 --scale worker=3 --scale gateway=2
       - name: Wait for API readiness
         run: |
           for i in $(seq 1 60); do
@@ -115,6 +115,10 @@ jobs:
           docker compose -f compose.yaml -f compose.scale.yaml ps -a
           docker compose -f compose.yaml -f compose.scale.yaml logs --tail=100 api edge
           exit 1
+      - name: Verify gateway replica recovery and idempotency
+        run: python3 tests/gateway_replica_integration.py
+      - name: Set an isolated low quota for the Redis exercise
+        run: GATEWAY_PUBLISH_INTERVAL_MS=100 API_REQUESTS_PER_MINUTE=8 docker compose -f compose.yaml -f compose.scale.yaml --profile observability up -d --no-build --scale api=2 --scale worker=3 --scale gateway=2
       - name: Verify distributed authentication and fail-closed quotas
         run: python3 tests/quota_integration.py
       - name: Show logs on failure

@@ -6,6 +6,8 @@ services:
       TRUST_PROXY_HEADERS: "true"
   worker:
     ports: !reset []
+  gateway:
+    ports: !reset []
   edge:
     profiles: !reset []
     ports: ["127.0.0.1:8080:8080"]

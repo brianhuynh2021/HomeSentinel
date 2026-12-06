@@ -42,7 +42,7 @@ app.Use(async (context,next) => {
 var demoUser=Environment.GetEnvironmentVariable("HOMESENTINEL_USER")??"demo";
 var demoPassword=Environment.GetEnvironmentVariable("HOMESENTINEL_PASSWORD")??"local-demo-change-me";
 var allowBasic=bool.TryParse(Environment.GetEnvironmentVariable("ALLOW_DEMO_BASIC_AUTH"),out var basicEnabled)&&basicEnabled;
-var identities=app.Services.GetRequiredService<IdentityStore>();
+var identities=args.Contains("--worker")?null:app.Services.GetRequiredService<IdentityStore>();
 var distributedQuota=app.Services.GetRequiredService<DistributedQuota>();
 app.Use(async (context,next) => {
  if (!context.Request.Path.StartsWithSegments("/api") || context.Request.Path=="/api/health" || context.Request.Path=="/api/auth/login" || context.Request.Path=="/api/guard/device/status" || context.Request.Path=="/api/guard/device/photo") { await next(); return; }
@@ -54,7 +54,7 @@ app.Use(async (context,next) => {
   if(userOk&&passOk) principal=new ClaimsPrincipal(new ClaimsIdentity(new[]{new Claim(ClaimTypes.NameIdentifier,"local-demo-owner"),new Claim(ClaimTypes.Name,demoUser),new Claim("tenant_id","local-demo"),new Claim(ClaimTypes.Role,"owner")},"Basic"));
  } catch { }
  var bearer=header.StartsWith("Bearer ",StringComparison.Ordinal);
- if(bearer)principal=identities.ValidateToken(header[7..]);
+ if(bearer)principal=identities?.ValidateToken(header[7..]);
  if(principal is null){context.Response.StatusCode=401;context.Response.Headers.WWWAuthenticate="Bearer";return;}
  context.User=principal;
  if(bearer){
@@ -75,7 +75,7 @@ app.Use(async (context,next) => {
 
 await app.Services.GetRequiredService<Database>().Initialize();
 await app.Services.GetRequiredService<HomeSecurity>().Initialize();
-await identities.Initialize();
+if (identities is not null) await identities.Initialize();
 await app.Services.GetRequiredService<GuardSettings>().Initialize();
 if (!args.Contains("--worker")) {
  app.UseDefaultFiles(); app.UseStaticFiles();

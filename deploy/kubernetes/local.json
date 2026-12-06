@@ -12,6 +12,7 @@
         "KAFKA_BOOTSTRAP": "kafka:9092",
         "REDIS_URL": "redis:6379",
         "GATEWAY_URL": "http://gateway:8080",
+        "DB_POOL_MAX": "10",
         "ASPNETCORE_URLS": "http://+:8080"
       }
     },
@@ -306,7 +307,7 @@
         "name": "gateway"
       },
       "spec": {
-        "replicas": 1,
+        "replicas": 2,
         "selector": {
           "matchLabels": {
             "app": "gateway"
@@ -336,33 +337,6 @@
                       "secretKeyRef": {
                         "name": "homesentinel-secrets",
                         "key": "DATABASE_URL"
-                      }
-                    }
-                  },
-                  {
-                    "name": "AUTH_SIGNING_KEY",
-                    "valueFrom": {
-                      "secretKeyRef": {
-                        "name": "homesentinel-secrets",
-                        "key": "AUTH_SIGNING_KEY"
-                      }
-                    }
-                  },
-                  {
-                    "name": "HOMESENTINEL_USER",
-                    "valueFrom": {
-                      "secretKeyRef": {
-                        "name": "homesentinel-secrets",
-                        "key": "HOMESENTINEL_USER"
-                      }
-                    }
-                  },
-                  {
-                    "name": "HOMESENTINEL_PASSWORD",
-                    "valueFrom": {
-                      "secretKeyRef": {
-                        "name": "homesentinel-secrets",
-                        "key": "HOMESENTINEL_PASSWORD"
                       }
                     }
                   }
@@ -599,33 +573,6 @@
                       "secretKeyRef": {
                         "name": "homesentinel-secrets",
                         "key": "DATABASE_URL"
-                      }
-                    }
-                  },
-                  {
-                    "name": "AUTH_SIGNING_KEY",
-                    "valueFrom": {
-                      "secretKeyRef": {
-                        "name": "homesentinel-secrets",
-                        "key": "AUTH_SIGNING_KEY"
-                      }
-                    }
-                  },
-                  {
-                    "name": "HOMESENTINEL_USER",
-                    "valueFrom": {
-                      "secretKeyRef": {
-                        "name": "homesentinel-secrets",
-                        "key": "HOMESENTINEL_USER"
-                      }
-                    }
-                  },
-                  {
-                    "name": "HOMESENTINEL_PASSWORD",
-                    "valueFrom": {
-                      "secretKeyRef": {
-                        "name": "homesentinel-secrets",
-                        "key": "HOMESENTINEL_PASSWORD"
                       }
                     }
                   }

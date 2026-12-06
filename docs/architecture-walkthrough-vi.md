@@ -86,13 +86,13 @@ Ví dụ xuyên suốt: người dùng chọn camera `gate`, tạo event giả l
 4. Khi Kafka trả ACK, gateway cập nhật outbox row thành `published` và thời điểm publish. UI có thể nhìn thấy `pending` giảm và `published` tăng.
 5. Có một **khoảng hở** giữa Kafka ACK và PostgreSQL update. Nếu process chết ở đây, Kafka có thể đã nhận event nhưng row vẫn `pending`; lần chạy sau sẽ gửi lại. Vì vậy đây là at-least-once, không phải exactly-once xuyên PostgreSQL/Kafka.
 6. UI “Mô phỏng mất kết nối” thực chất đặt cờ `paused` theo tenant trong bảng `gateway_settings`, để publisher bỏ qua row của tenant đó. Nó không ngắt mạng hay tắt Kafka. Bật lại thì row pending tiếp tục được chọn.
-7. Gateway chỉ chạy một publisher trong Compose. Chạy nhiều gateway replica hiện chưa có claim/lease phối hợp; hai publisher có thể đọc cùng row và phát trùng. Đừng mô tả nó là HA gateway.
+7. Nhiều gateway publisher claim row bằng `FOR UPDATE SKIP LOCKED` trong transaction PostgreSQL. Mỗi tenant/camera chỉ claim event pending cũ nhất, nên publisher khác có thể xử lý camera khác song song mà không đảo thứ tự trong cùng camera. Transaction giữ row lock đến sau Kafka ACK và cập nhật `published`; crash sau ACK vẫn có thể redeliver.
 
 **Vì sao thiết kế vậy:** Tách nhận event khỏi publish làm lỗi Kafka không kéo theo việc từ chối mọi event đã lưu. Nhưng người dùng cần nhìn được backlog, và consumer phải idempotent vì redelivery là một phần của thiết kế.
 
-**Nói với nhà tuyển dụng:** “Publisher đọc outbox theo thứ tự, gửi Kafka rồi mới đánh dấu published. Khi Kafka lỗi, row vẫn pending để retry. Khoảng hở ACK rồi cập nhật DB có thể tạo duplicate, nên phía worker dùng event ID để chống tác dụng phụ lặp lại. Demo giữ một gateway publisher vì chưa có cơ chế claim cho nhiều replica.”
+**Nói với nhà tuyển dụng:** “Các gateway replica claim event bằng PostgreSQL row lock với `SKIP LOCKED`, song song giữa camera nhưng giữ thứ tự event theo tenant/camera. Mỗi publisher gửi Kafka rồi mới cập nhật outbox. Nếu Kafka ACK rồi process chết trước DB commit, event có thể được gửi lại; worker dùng event ID để chống tác dụng phụ lặp. Đây là at-least-once, chưa phải exactly-once hoặc HA đa vùng.”
 
-**Đọc code:** [`Gateway.cs`](../Gateway.cs) (`GatewayPublisher.ExecuteAsync`, `GatewayStore.Next`, `MarkPublished`, `SetPaused`).
+**Đọc code:** [`Gateway.cs`](../Gateway.cs) (`GatewayPublisher.ExecuteAsync`, `GatewayStore.PublishNextAsync`, `Enqueue`, `SetPaused`).
 
 ## Luồng 5 — Kafka worker kiểm tra, áp quy tắc và commit offset
 

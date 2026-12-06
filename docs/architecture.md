@@ -13,7 +13,7 @@ flowchart LR
 
     subgraph app["HomeSentinel .NET application"]
         api["API<br/>Bearer identity, roles, quotas, tenant-scoped reads"]
-        gateway["Gateway<br/>Durable outbox and single publisher"]
+        gateway["Gateway replicas<br/>Durable, row-locked outbox publishers"]
         worker["Worker<br/>Event consumer, rules, synthetic enrichment"]
     end
 
@@ -38,7 +38,7 @@ flowchart LR
 
 The API and gateway are separate processes. Direct gateway access is loopback-bound and assumes a trusted local sender; it does not apply API bearer authorization. The API proxy overwrites the event tenant with the tenant in the authenticated session. The worker runs both the Kafka consumer and the synthetic vehicle enrichment loop. The event-only phone demo sends no frames; the separate browser guard uploads a bounded JPEG to the API for email. The Mac guard sends JPEGs directly to Gmail and is independent of the API, gateway, Kafka and Docker. See the guard flows below.
 
-API, gateway and worker are separate processes using one application image. Default Compose runs one of each, plus one PostgreSQL, Redis and Kafka instance. The scale override adds an Nginx edge and supports API/worker replicas; the gateway remains single because its publisher has no coordinated claims. The optional observability profile adds Prometheus, Grafana, Jaeger and exporters. The [local Kubernetes bundle](../deploy/kubernetes/README.md) defines API/worker replicas, but application rollout and recovery have not been verified there.
+API, gateway and worker are separate processes using one application image. Default Compose runs one of each, plus one PostgreSQL, Redis and Kafka instance. The scale override adds an Nginx edge and supports API, gateway and worker replicas. Gateway publishers coordinate through PostgreSQL row locks and preserve order per tenant/camera; a broker ACK followed by a failed database commit can still redeliver. The optional observability profile adds Prometheus, Grafana, Jaeger and exporters. The [local Kubernetes bundle](../deploy/kubernetes/README.md) defines API/gateway/worker replicas, but cluster rollout and stateful-service recovery have not been verified there.
 
 ## End-to-end event journey (summary)
 
@@ -211,7 +211,7 @@ sequenceDiagram
     end
 ```
 
-`202 queued_locally` means the outbox insert committed; it does **not** mean Kafka or the worker has processed the event. A paused tenant keeps its row pending. If the gateway crashes after Kafka acknowledges but before `published` is saved, it may publish the row again. Kafka's idempotent producer does not make the PostgreSQL outbox and Kafka one atomic transaction. Direct `/events` uses the trusted local boundary shown above; `/api/home/events` publishes straight to Kafka and bypasses this outbox.
+`202 queued_locally` means the outbox insert committed; it does **not** mean Kafka or the worker has processed the event. A paused tenant keeps its row pending. Multiple publishers lock different cameras concurrently; an earlier pending row prevents a later event for the same tenant/camera from being claimed. The database transaction stays open through Kafka publish and the `published` update, bounding duplicate risk to a crash after Kafka ACK. Kafka's idempotent producer does not make the PostgreSQL outbox and Kafka one atomic transaction. Direct `/events` uses the trusted local boundary shown above; `/api/home/events` publishes straight to Kafka and bypasses this outbox.
 
 ## 3. Consume, validate, apply rules and commit
 
@@ -354,7 +354,7 @@ flowchart LR
 ## Limits of this implementation
 
 - PostgreSQL must be available for the gateway to accept new events. If Kafka is unavailable or forwarding is paused, accepted events stay pending in the outbox; there is no automatic outbox retention policy.
-- The default stack has one broker, database, cache and gateway. API/worker replicas in local Compose do not establish high availability or a measured throughput target.
+- The default stack has one broker, database, cache and gateway. The scale profile can run multiple API, worker and gateway processes, but broker/database/cache/edge remain singletons and local replicas do not establish high availability or a measured throughput target.
 - There is no RTSP ingestion, video storage, real ALPR, external AI provider or production cloud deployment. The Kubernetes bundle is a local demonstration, not verified failover.
 - API access is authenticated and tenant-scoped, except the separately token-protected local device routes. Direct gateway access assumes a trusted local network boundary; browser cameras have no separate device identity.
 - The code does not implement remote device location, a device-tracking backend, production delivery guarantees, or persistent guard-photo history. The browser guard and Mac guard have different configuration and delivery paths.

@@ -18,6 +18,14 @@ x-app-environment: &app-env
   API_REQUESTS_PER_MINUTE: ${API_REQUESTS_PER_MINUTE:-600}
   AUTH_LOGIN_ATTEMPTS_PER_MINUTE: ${AUTH_LOGIN_ATTEMPTS_PER_MINUTE:-10}
   ASPNETCORE_URLS: http://+:8080
+x-worker-environment: &worker-env
+  DATABASE_URL: Host=postgres;Port=5432;Database=${POSTGRES_DB:-homesentinel};Username=${POSTGRES_USER:-homesentinel};Password=${POSTGRES_PASSWORD:-homesentinel}
+  DB_POOL_MAX: ${DB_POOL_MAX:-10}
+  KAFKA_BOOTSTRAP: kafka:9092
+  REDIS_URL: ${REDIS_URL:-redis:6379}
+  OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+  OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-1}
+  ASPNETCORE_URLS: http://+:8080
 services:
   postgres:
     image: postgres:16-alpine
@@ -87,6 +95,7 @@ services:
     environment:
       KAFKA_BOOTSTRAP: kafka:9092
       GATEWAY_PUBLISH_INTERVAL_MS: ${GATEWAY_PUBLISH_INTERVAL_MS:-0}
+      DB_POOL_MAX: ${DB_POOL_MAX:-10}
       DATABASE_URL: Host=postgres;Port=5432;Database=${POSTGRES_DB:-homesentinel};Username=${POSTGRES_USER:-homesentinel};Password=${POSTGRES_PASSWORD:-homesentinel}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-1}
@@ -128,7 +137,7 @@ services:
     command: ["--worker"]
     logging: *logging-defaults
     ports: ["127.0.0.1:8082:8080"]
-    environment: *app-env
+    environment: *worker-env
     depends_on:
       postgres: {condition: service_healthy}
       redis: {condition: service_healthy}
