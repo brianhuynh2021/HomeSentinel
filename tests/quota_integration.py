@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Verify Redis-shared tenant quotas across API replicas and fail-closed Redis loss."""
 import json, os, subprocess, time, urllib.error, urllib.request, uuid
+from urllib.parse import urlencode
 from auth_client import clear_login_quotas, owner_authorization, setting
 
 BASE=os.environ.get('HOMESENTINEL_URL','http://localhost:8080').rstrip('/')
 LIMIT=int(os.environ.get('EXPECTED_RATE_LIMIT','8'))
 LOGIN_LIMIT=int(os.environ.get('EXPECTED_LOGIN_LIMIT','10'))
+PROMETHEUS=os.environ.get('PROMETHEUS_URL','http://localhost:9090').rstrip('/')
 
 def request(path,method='GET',body=None,authorization=None):
     headers={}
@@ -29,6 +31,22 @@ def wait_for_health(expected,timeout=60):
         time.sleep(.5)
     raise AssertionError(f'API health did not return {expected}')
 
+def prometheus_vector(expression):
+    url=PROMETHEUS+'/api/v1/query?'+urlencode({'query':expression})
+    with urllib.request.urlopen(url,timeout=8) as response: data=json.load(response)
+    assert data['status']=='success',data
+    return {row['metric'].get('instance',''):float(row['value'][1]) for row in data['data']['result']}
+
+def wait_for_replica_growth(expression,before,replica_count,expected_delta,timeout=45):
+    deadline=time.monotonic()+timeout
+    while time.monotonic()<deadline:
+        after=prometheus_vector(expression)
+        deltas={instance:after.get(instance,0)-before.get(instance,0) for instance in after}
+        if sum(max(0,value) for value in deltas.values())>=expected_delta and sum(value>0 for value in deltas.values())>=replica_count:
+            return deltas
+        time.sleep(.5)
+    raise AssertionError(f'Prometheus did not observe {expected_delta} increments across {replica_count} API replicas: {deltas}')
+
 clear_login_quotas()
 owner=owner_authorization()
 code,tenant,_=request('/api/auth/tenants','POST',{'name':'Quota test '+uuid.uuid4().hex[:8]},owner)
@@ -36,28 +54,34 @@ assert code==201,f'could not provision quota test household: {code}'
 code,session,_=request('/api/auth/login','POST',{'username':setting('HOMESENTINEL_USER','demo'),'password':setting('HOMESENTINEL_PASSWORD','local-demo-change-me'),'tenantId':tenant['tenantId']})
 assert code==200,f'could not login to quota test household: {code}'
 token='Bearer '+session['accessToken']
+replicas=subprocess.run(['docker','compose','ps','-q','api'],check=True,capture_output=True,text=True).stdout.splitlines()
+assert len(replicas)>=2,'run this integration check with at least two API replicas'
+target_deadline=time.monotonic()+45
+while time.monotonic()<target_deadline:
+    targets=prometheus_vector('up{job="homesentinel-api"}')
+    if len(targets)>=len(replicas) and all(value==1 for value in targets.values()): break
+    time.sleep(.5)
+assert len(targets)>=len(replicas) and all(value==1 for value in targets.values()),f'Prometheus has not discovered all API replicas: {targets}'
+home_429='homesentinel_http_route_requests_total{job="homesentinel-api",method="GET",route="/api/home",status="429"}'
+home_before=prometheus_vector(home_429)
 results=[request('/api/home',authorization=token) for _ in range(LIMIT+4)]
 allowed=[result for result in results if result[0]==200]
 limited=[result for result in results if result[0]==429]
 assert len(allowed)==LIMIT and len(limited)==4,f'expected {LIMIT} shared successes and 4 throttles; got {len(allowed)} and {len(limited)}'
 assert all(result[2].get('X-RateLimit-Limit')==str(LIMIT) for result in allowed+limited),'quota response headers did not report the configured limit'
 assert all(int(result[2].get('Retry-After','0'))>0 for result in limited),'429 response omitted Retry-After'
-replicas=subprocess.run(['docker','compose','ps','-q','api'],check=True,capture_output=True,text=True).stdout.splitlines()
-assert len(replicas)>=2,'run this integration check with at least two API replicas'
-for replica in replicas:
-    logs=subprocess.run(['docker','logs','--since=5m',replica],check=True,capture_output=True,text=True).stdout
-    assert '/api/home' in logs,f'quota requests did not reach API replica {replica[:12]}'
+wait_for_replica_growth(home_429,home_before,len(replicas),4)
 
 # The preceding owner and household logins consume two source-IP attempts; the remaining requests verify shared login throttling.
 brute_username='quota-brute-'+uuid.uuid4().hex[:8]
+login_429='homesentinel_http_route_requests_total{job="homesentinel-api",method="POST",route="/api/auth/login",status="429"}'
+login_before=prometheus_vector(login_429)
 attempts=[request('/api/auth/login','POST',{'username':brute_username,'password':'definitely-wrong'}) for _ in range(LOGIN_LIMIT+2)]
 unauthorized=sum(result[0]==401 for result in attempts)
 login_limited=[result for result in attempts if result[0]==429]
 assert unauthorized==LOGIN_LIMIT-2 and len(login_limited)==4,'login attempts did not consume the shared username/source-IP quota'
 assert all(int(result[2].get('Retry-After','0'))>0 for result in login_limited),'login rate limit did not return throttles with Retry-After'
-for replica in replicas:
-    logs=subprocess.run(['docker','logs','--since=5m',replica],check=True,capture_output=True,text=True).stdout
-    assert '/api/auth/login' in logs,f'login requests did not reach API replica {replica[:12]}'
+wait_for_replica_growth(login_429,login_before,1,4)
 
 try:
     subprocess.run(['docker','compose','stop','redis'],check=True,stdout=subprocess.DEVNULL)

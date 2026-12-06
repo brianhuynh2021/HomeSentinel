@@ -167,7 +167,7 @@ The script prints the HTTPS address and the public `root.crt` path. Transfer **o
 
 ## Operational metrics (local demo)
 
-Each process exposes Prometheus text metrics at `/metrics` and a process liveness endpoint at `/livez`. Base local Compose binds API, gateway and worker to `127.0.0.1` ports 8080, 8081 and 8082 respectively. For example, run `curl http://localhost:8082/metrics`. Counters cover HTTP requests/errors/duration, HTTP traffic by bounded route template, method and status code, 429 quota rejections, Redis quota-store failures, worker event commits/duplicates/invalid events/failures and gateway publish successes/failures. The optional Prometheus and Grafana profile provides a dashboard and alert rules for scrape failures, elevated application errors and Redis quota-store failures; it does not configure Alertmanager notifications. Values are per process, reset on restart and are not end-to-end latency, availability SLOs or distributed traces. `/livez` only means the process can respond; `/api/health` checks PostgreSQL and Redis readiness. Do not expose these endpoints to untrusted networks.
+Each process exposes Prometheus text metrics at `/metrics` and a process liveness endpoint at `/livez`. Base local Compose binds API, gateway and worker to `127.0.0.1` ports 8080, 8081 and 8082 respectively. For example, run `curl http://localhost:8082/metrics`. Counters cover HTTP requests/errors/duration, HTTP traffic by bounded route template, method and status code, 429 quota rejections, Redis quota-store failures, worker event commits/duplicates/invalid events/failures and gateway publish successes/failures. The optional Prometheus and Grafana profile provides a dashboard and alert rules for scrape failures, elevated application errors and Redis quota-store failures; it does not configure Alertmanager notifications. Metrics are per process and reset on restart; they do not provide end-to-end latency or establish availability SLOs. Optional OTLP tracing is documented below. `/livez` only means the process can respond; `/api/health` checks PostgreSQL and Redis readiness. Do not expose these endpoints to untrusted networks.
 
 Run `python3 tests/metrics_integration.py` and `python3 tests/authz_integration.py` against the running Compose stack. The authorization integration check creates a second household and verifies home, rule, event-status and gateway-outbox isolation. It also creates test identities and leaves the household record in the local database.
 
@@ -175,9 +175,9 @@ To verify the shared quota and fail-closed Redis behavior, set a low temporary t
 
 ```bash
 docker compose build api
-API_REQUESTS_PER_MINUTE=8 docker compose -f compose.yaml -f compose.scale.yaml up -d --no-build --scale api=2 --scale worker=3
-EXPECTED_RATE_LIMIT=8 python3 tests/quota_integration.py
-docker compose -f compose.yaml -f compose.scale.yaml up -d --no-build --scale api=2 --scale worker=3
+API_REQUESTS_PER_MINUTE=8 docker compose -f compose.yaml -f compose.scale.yaml --profile observability up -d --no-build --scale api=2 --scale worker=3
+PROMETHEUS_URL=http://localhost:9090 EXPECTED_RATE_LIMIT=8 python3 tests/quota_integration.py
+API_REQUESTS_PER_MINUTE=10000 docker compose -f compose.yaml -f compose.scale.yaml --profile observability up -d --no-build --scale api=2 --scale worker=3
 ```
 
 The integration check creates one household, clears only the local login-quota keys, and stops/restarts the local Redis container; do not run it while another local task depends on Redis.
@@ -197,6 +197,8 @@ An owner can create another household with `POST /api/auth/tenants`, then sign i
 ## Local monitoring
 
 Start the optional monitoring and trace stack with `OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4317 docker compose --profile observability up -d`. For scaled API replicas, use the combined command in the scale section with that environment variable. Grafana and Prometheus are at `http://localhost:3000` and `http://localhost:9090`; Jaeger's search UI is at `http://localhost:16686`. These ports bind to loopback. The provisioned Jaeger datasource in Grafana lets you follow a request through ASP.NET, gateway HTTP forwarding, Kafka publish headers, and the worker's event processing span. OTLP export is disabled unless the endpoint is set. Sampling defaults to 100% for this one-user local demo; set `OTEL_TRACES_SAMPLER_ARG` between `0` and `1` to lower it. Span processing removes URL query/full target and database statement tags; trace attributes do not contain tenant, camera, or event IDs. Keep traces on a trusted local observability network and set a lower sampling rate before load experiments.
+
+With the observability profile running and OTLP endpoint configured, run `python3 tests/tracing_integration.py` to verify both direct Kafka publishing and the durable gateway outbox reach the worker under the same trace, and that query strings are absent from exported spans.
 
 The HomeSentinel dashboard shows request rate and latency by bounded route, edge throughput/connections, event consumer lag, dependency reachability, PostgreSQL connection pressure, Redis memory, processed-event counters, worker errors and gateway publish errors. Prometheus discovers every local API/worker replica, a Kafka exporter, and dedicated PostgreSQL, Redis and Nginx exporters; PostgreSQL metrics use a `pg_monitor` role. Prometheus retains seven days locally. Application metrics are process-local counters/histograms and reset on restart; dependency metrics add resource and broker state visibility, but this setup is for local inspection rather than an availability/SLO guarantee. Alert rules are visible in Prometheus but there are no outbound notifications. Exporter ports and Nginx `stub_status` are internal to the Compose network and are not exposed on host ports. Set `POSTGRES_EXPORTER_PASSWORD`, `GRAFANA_USER` and `GRAFANA_PASSWORD` before using the stack on a shared machine.
 
