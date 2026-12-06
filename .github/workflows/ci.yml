@@ -122,6 +122,8 @@ jobs:
           exit 1
       - name: Verify gateway replica recovery and idempotency
         run: python3 tests/gateway_replica_integration.py
+      - name: Run mixed HTTP load smoke (25 requests/second)
+        run: docker run --rm --network host -v "$GITHUB_WORKSPACE:/work" -w /work -e HOMESENTINEL_URL=http://localhost:8080 -e API_RPS=10 -e EVENT_RPS=5 -e HEARTBEAT_RPS=10 -e DURATION=30s grafana/k6:latest run scripts/http_scale.js
       - name: Set an isolated low quota for the Redis exercise
         run: GATEWAY_PUBLISH_INTERVAL_MS=100 API_REQUESTS_PER_MINUTE=8 docker compose -f compose.yaml -f compose.scale.yaml --profile observability up -d --no-build --scale api=2 --scale worker=3 --scale gateway=2
       - name: Wait for API readiness after quota reconfiguration
