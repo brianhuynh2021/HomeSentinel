@@ -124,7 +124,7 @@ services:
       kafka: {condition: service_healthy}
       topic-init: {condition: service_completed_successfully}
   edge:
-    image: nginx:1.25-alpine
+    image: nginx:1.30-alpine
     profiles: [observability, scale]
     logging: *logging-defaults
     volumes:
