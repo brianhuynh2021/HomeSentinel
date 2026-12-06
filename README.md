@@ -36,6 +36,8 @@ See the [current architecture and detailed flow diagrams](docs/architecture.md) 
 
 To study and present the implementation one flow at a time, use the [Vietnamese architecture walkthrough](docs/architecture-walkthrough-vi.md). Each flow explains the steps, failure paths, design trade-offs, relevant code and a short interview explanation.
 
+For hands-on practice, see the [nine system design exercises in Vietnamese](docs/thuc-hanh-9-nguyen-tac.md), including history filters, paced recovery, retention and rollout checks.
+
 For interview practice, see the [system design questions](docs/system-design-interview-vi.md), the [read-only local MCP](interview-mcp/README.md), and the [Understand Anything graph](.ua/knowledge-graph.json). The graph metadata records the analyzed commit and is a snapshot, not live architecture.
 
 Apache Kafka runs in single-node KRaft mode with its data in the `kafka-data` volume. This is a new broker: existing Redpanda topic records and consumer offsets are not migrated.

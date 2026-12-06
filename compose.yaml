@@ -86,6 +86,7 @@ services:
     logging: *logging-defaults
     environment:
       KAFKA_BOOTSTRAP: kafka:9092
+      GATEWAY_PUBLISH_INTERVAL_MS: ${GATEWAY_PUBLISH_INTERVAL_MS:-0}
       DATABASE_URL: Host=postgres;Port=5432;Database=${POSTGRES_DB:-homesentinel};Username=${POSTGRES_USER:-homesentinel};Password=${POSTGRES_PASSWORD:-homesentinel}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-1}

@@ -9,16 +9,16 @@ record HomeCamera(string Id, string Name, string Zone, DateTimeOffset? LastSeen,
 record HomeIncident(string EventId, string Camera, string Zone, string Type, DateTimeOffset OccurredAt, int DurationSeconds, string? Plate);
 record HomeAlert(string Id, string Camera, string Zone, string Title, string Detail, DateTimeOffset CreatedAt, string Status);
 record HomeSnapshot(HomeRule Rule, List<HomeCamera> Cameras, List<HomeIncident> Incidents, List<HomeAlert> Alerts);
-record IncidentPage(List<HomeIncident> Items, DateTimeOffset? NextAt, string? NextId);
+record IncidentPage(List<HomeIncident> Items, DateTimeOffset? NextAt, string? NextId, DateTimeOffset? Since = null);
 
 static class HomeEndpoints {
  static string? Tenant(HttpContext context) => context.User.FindFirst("tenant_id")?.Value;
  public static void MapHomeSecurity(this WebApplication app) {
   app.MapGet("/api/home", async (HttpContext ctx,HomeSecurity db) => Tenant(ctx) is { } tenant?Results.Ok(await db.Snapshot(tenant)):Results.StatusCode(403));
-  app.MapGet("/api/home/incidents", async (string? camera, string? type, DateTimeOffset? beforeAt, string? beforeId, HttpContext ctx, HomeSecurity db) => {
+  app.MapGet("/api/home/incidents", async (string? camera, string? type, DateTimeOffset? beforeAt, string? beforeId, DateTimeOffset? since, HttpContext ctx, HomeSecurity db) => {
    if ((beforeAt is null) != string.IsNullOrWhiteSpace(beforeId) || (camera is not null && camera is not ("front" or "gate" or "back")) || (type is not null && type is not ("person_near_vehicle" or "unknown_vehicle" or "vehicle_departed" or "motion_detected" or "vehicle_detected_synthetic")))
     return Results.BadRequest(new {message="Bộ lọc hoặc con trỏ không hợp lệ."});
-   return Tenant(ctx) is { } tenant?Results.Ok(await db.Incidents(tenant,camera,type,beforeAt,beforeId)):Results.StatusCode(403);
+   return Tenant(ctx) is { } tenant?Results.Ok(await db.Incidents(tenant,camera,type,beforeAt,beforeId,since)):Results.StatusCode(403);
   });
   app.MapPut("/api/home/rule", async (HomeRule rule, HttpContext ctx, HomeSecurity db) => {
    if(!IdentityEndpoints.IsOwner(ctx.User)) return Results.StatusCode(403);
@@ -87,24 +87,26 @@ sealed class HomeSecurity(Database database) {
   await r.NextResultAsync();while(await r.ReadAsync())alerts.Add(new(r.GetString(0),r.GetString(1),r.GetString(2),r.GetString(3),r.GetString(4),r.GetFieldValue<DateTimeOffset>(5),r.GetString(6)));
   return new(rule,cameras,events,alerts);
  }
- public async Task<IncidentPage> Incidents(string tenant,string? camera,string? type,DateTimeOffset? beforeAt,string? beforeId) {
+ public async Task<IncidentPage> Incidents(string tenant,string? camera,string? type,DateTimeOffset? beforeAt,string? beforeId,DateTimeOffset? since = null) {
   const int pageSize=20;var items=new List<HomeIncident>();await using var c=await database.Open();
   await using var q=new NpgsqlCommand("""
    SELECT e.event_id,c.name,c.zone,e.type,e.occurred_at,e.duration_seconds,e.plate
    FROM tenant_home_events e JOIN tenant_home_cameras c ON c.tenant_id=e.tenant_id AND c.camera_id=e.camera_id
    WHERE e.tenant_id=@tenant AND e.type <> 'heartbeat' AND (@camera::text IS NULL OR e.camera_id=@camera)
      AND (@type::text IS NULL OR e.type=@type)
+     AND (@since::timestamptz IS NULL OR e.occurred_at >= @since)
      AND (@at::timestamptz IS NULL OR (e.occurred_at,e.event_id)<(@at,@id))
    ORDER BY e.occurred_at DESC,e.event_id DESC LIMIT 21
   """,c);
   q.Parameters.AddWithValue("tenant",tenant);
   q.Parameters.AddWithValue("camera",NpgsqlTypes.NpgsqlDbType.Text,(object?)camera??DBNull.Value);
   q.Parameters.AddWithValue("type",NpgsqlTypes.NpgsqlDbType.Text,(object?)type??DBNull.Value);
+  q.Parameters.AddWithValue("since",NpgsqlTypes.NpgsqlDbType.TimestampTz,(object?)since?.ToUniversalTime()??DBNull.Value);
   q.Parameters.AddWithValue("at",NpgsqlTypes.NpgsqlDbType.TimestampTz,(object?)beforeAt?.ToUniversalTime()??DBNull.Value);
   q.Parameters.AddWithValue("id",NpgsqlTypes.NpgsqlDbType.Text,(object?)beforeId??DBNull.Value);
   await using var r=await q.ExecuteReaderAsync();while(await r.ReadAsync())items.Add(new(r.GetString(0),r.GetString(1),r.GetString(2),r.GetString(3),r.GetFieldValue<DateTimeOffset>(4),r.GetInt32(5),r.IsDBNull(6)?null:r.GetString(6)));
   var hasMore=items.Count>pageSize;if(hasMore)items.RemoveAt(pageSize);var last=items.LastOrDefault();
-  return new(items,hasMore?last!.OccurredAt:null,hasMore?last!.EventId:null);
+  return new(items,hasMore?last!.OccurredAt:null,hasMore?last!.EventId:null,since);
  }
  public async Task<bool> Review(string tenant,string id,string status){await using var c=await database.Open();await using var q=new NpgsqlCommand("UPDATE tenant_home_alerts SET status=@status WHERE tenant_id=@tenant AND id=@id",c);q.Parameters.AddWithValue("tenant",tenant);q.Parameters.AddWithValue("status",status);q.Parameters.AddWithValue("id",id);return await q.ExecuteNonQueryAsync()>0;}
  public async Task Process(HomeEvent e) {var tenant=e.TenantId!;await using var c=await database.Open();await using var tx=await c.BeginTransactionAsync();

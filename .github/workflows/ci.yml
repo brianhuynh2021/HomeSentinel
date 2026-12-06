@@ -35,6 +35,8 @@ jobs:
           dotnet-version: 8.0.x
       - name: Run unit tests with coverage
         run: dotnet test tests/HomeSentinel.Tests/HomeSentinel.Tests.csproj --configuration Release --collect:"XPlat Code Coverage" --results-directory TestResults
+      - name: Verify retention on temporary tables
+        run: PGPASSWORD=test psql -X -h localhost -U test -d test -f tests/retention.sql
       - name: Upload coverage report
         uses: actions/upload-artifact@v4
         with:
@@ -54,6 +56,8 @@ jobs:
         run: node tests/guard_camera_test.js
       - name: Verify sign-in interaction
         run: node tests/ui_auth_test.js
+      - name: Verify history across API versions
+        run: node tests/ui_history_test.js
       - name: Verify event journey interaction
         run: node tests/ui_journey_test.js
       - name: Build shared app image
@@ -73,6 +77,8 @@ jobs:
         run: |
           python3 tests/home_integration.py
           python3 tests/journey_integration.py
+          python3 scripts/processing_probe.py "$RUNNER_TEMP/receipt.json"
+          python3 scripts/processing_probe.py "$RUNNER_TEMP/receipt.json" --replay
           python3 tests/phone_camera_integration.py
           python3 tests/vehicle_integration.py
           python3 tests/authz_integration.py

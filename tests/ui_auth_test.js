@@ -16,15 +16,16 @@ function fixture(hostname='localhost') {
     }
     return elements.get(id);
   }
-  let authCalls=0, valid=true;
+  let authCalls=0, valid=true, writes=0;
   const response=(status,data)=>({status,ok:status>=200&&status<300,headers:{get:()=>null},json:async()=>data,text:async()=>JSON.stringify(data)});
   async function fetch(url,options={}) {
     if(url==='/api/auth/login'){authCalls++;return valid?response(200,{accessToken:'test-token',user:{username:'demo',role:'owner'}}):response(401,{});}
+    if (options.method === 'PUT' && options.headers?.Authorization === 'Bearer test-token') writes++;
     return options.headers?.Authorization==='Bearer test-token'?response(200,{ok:true}):response(401,{});
   }
   const context=vm.createContext({document:{querySelector:element},sessionStorage:storage,location:{hostname,reload(){}},fetch,JSON,Error,Promise});
   vm.runInContext(source,context);
-  return {context,element,storage,setValid:v=>{valid=v;},authCalls:()=>authCalls};
+  return {context,element,storage,setValid:v=>{valid=v;},authCalls:()=>authCalls,writes:()=>writes};
 }
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 (async()=>{
@@ -35,6 +36,15 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   f.element('#login-password').value='synthetic';await f.element('#login-form').dispatch('submit');
   assert.equal((await one).ok,true);assert.equal((await two).ok,true);assert.equal(f.authCalls(),1);
   assert.equal(f.element('#login-password').value,'','password should be cleared after submission');
+  const expired=fixture();
+  expired.storage.setItem('homesentinel-auth','expired');
+  const stopped=assert.rejects(vm.runInContext("api('/api/home/rule',{method:'PUT'})",expired.context),/thực hiện lại/);
+  await tick();
+  await expired.element('#login-form').dispatch('submit');
+  await stopped;
+  assert.equal(expired.writes(),0);
+  await vm.runInContext("api('/api/home/rule',{method:'PUT'})",expired.context);
+  assert.equal(expired.writes(),1);
   const remote=fixture('192.168.1.10');const remoteLogin=vm.runInContext('loginUser()',remote.context);await tick();
   assert.equal(remote.element('#login-password').value,'','non-localhost must not prefill the demo password');
   const remoteRejected=assert.rejects(remoteLogin,/đăng nhập/);await remote.element('#login-cancel').dispatch('click');await remoteRejected;

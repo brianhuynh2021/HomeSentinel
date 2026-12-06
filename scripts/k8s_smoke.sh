@@ -17,9 +17,10 @@ export HOMESENTINEL_USER="$(sed -n 's/^HOMESENTINEL_USER=//p' .env.k8s)"
 export HOMESENTINEL_PASSWORD="$(sed -n 's/^HOMESENTINEL_PASSWORD=//p' .env.k8s)"
 if [[ -z "$HOMESENTINEL_USER" || -z "$HOMESENTINEL_PASSWORD" ]]; then echo 'Demo login is missing from .env.k8s.' >&2; exit 1; fi
 log=$(mktemp /tmp/homesentinel-k8s-forward.XXXXXX)
+receipt=$(mktemp /tmp/homesentinel-k8s-receipt.XXXXXX)
 forward_pid=''
 stop_forward() { if [[ -n "$forward_pid" ]]; then kill "$forward_pid" 2>/dev/null || true; wait "$forward_pid" 2>/dev/null || true; forward_pid=''; fi; }
-cleanup() { stop_forward; python3 -c 'import os,sys;os.unlink(sys.argv[1])' "$log"; }
+cleanup() { stop_forward; rm -f "$receipt"; python3 -c 'import os,sys;os.unlink(sys.argv[1])' "$log"; }
 trap cleanup EXIT
 start_forward() {
  kubectl --context "$context" -n "$namespace" port-forward --address 127.0.0.1 service/api "$port:8080" >"$log" 2>&1 & forward_pid=$!
@@ -31,6 +32,7 @@ start_forward() {
  echo 'API did not become ready through the port forward.' >&2; return 1
 }
 start_forward
+python3 scripts/processing_probe.py "$receipt"
 python3 tests/vehicle_integration.py
 stop_forward
 pod=$(kubectl --context "$context" -n "$namespace" get pod -l app=api -o jsonpath='{.items[0].metadata.name}')
@@ -39,5 +41,7 @@ kubectl --context "$context" -n "$namespace" delete pod "$pod" --wait=true
 kubectl --context "$context" -n "$namespace" rollout status deployment/api --timeout=180s
 kubectl --context "$context" -n "$namespace" wait --for=condition=Ready pod -l app=api --timeout=180s
 start_forward
+python3 scripts/processing_probe.py "$receipt" --replay
+python3 scripts/processing_probe.py "$receipt"
 python3 tests/vehicle_integration.py
 printf '%s\n' 'PASS: local API and worker rollouts, event flow, and API pod replacement'

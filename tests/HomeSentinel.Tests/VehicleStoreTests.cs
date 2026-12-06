@@ -70,7 +70,33 @@ public class VehicleStoreTests {
    await using var migrationCheck=new NpgsqlCommand("SELECT attempts,next_attempt_at IS NOT NULL,status FROM vehicle_enrichments WHERE tenant_id=@tenant AND event_id=@id",c);
    migrationCheck.Parameters.AddWithValue("tenant",e.TenantId!);migrationCheck.Parameters.AddWithValue("id",e.EventId);
    await using var migrationReader=await migrationCheck.ExecuteReaderAsync();Assert.True(await migrationReader.ReadAsync());Assert.Equal(0,migrationReader.GetInt32(0));Assert.True(migrationReader.GetBoolean(1));Assert.Equal("pending",migrationReader.GetString(2));
+   await migrationReader.DisposeAsync();
+   using var redis = await ConnectionMultiplexer.ConnectAsync(Environment.GetEnvironmentVariable("TEST_REDIS_URL")!);
+   var store = new VehicleEnrichmentStore(database, redis, NullLogger<VehicleEnrichmentStore>.Instance);
+   var provider = new PausedEnricher();
+   var enrichment = store.ProcessNext(provider, CancellationToken.None);
+   try {
+    await provider.Started.Task.WaitAsync(TimeSpan.FromSeconds(3));
+    Assert.Equal("processed", (await database.EventStatus(e.TenantId!, e.EventId))!.Status);
+    Assert.Equal("pending", (await store.Get(e.TenantId!, e.EventId))!.Status);
+    var next = e with { EventId = "independent", Type = "heartbeat" };
+    await home.Process(next);
+    Assert.Equal("processed", (await database.EventStatus(next.TenantId!, next.EventId))!.Status);
+   } finally {
+    provider.Release.TrySetResult();
+    await enrichment;
+   }
   } finally {await using var drop=new NpgsqlCommand($"DROP SCHEMA {schema} CASCADE",admin);await drop.ExecuteNonQueryAsync();}
+ }
+
+ sealed class PausedEnricher : IVehicleEnricher {
+  public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+  public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+  public async Task<VehicleAttributes> EnrichAsync(string id, CancellationToken stop) {
+   Started.TrySetResult();
+   await Release.Task.WaitAsync(stop);
+   return new("simulated-car","synthetic-v1");
+  }
  }
 
  sealed class SelectivelyFailingEnricher : IVehicleEnricher {

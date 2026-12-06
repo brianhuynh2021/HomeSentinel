@@ -27,6 +27,14 @@ public class HomeStoreTests {
    Assert.Equal(20,first.Items.Count);Assert.NotNull(first.NextAt);Assert.NotNull(first.NextId);
    var next=await home.Incidents("local-demo","gate","motion_detected",first.NextAt,first.NextId);
    Assert.Equal(2,next.Items.Count);Assert.Null(next.NextAt);Assert.Empty(first.Items.Select(x=>x.EventId).Intersect(next.Items.Select(x=>x.EventId)));
+   var since = when.AddMinutes(3);
+   var filtered = await home.Incidents("local-demo", "gate", "motion_detected", null, null, since);
+   Assert.Equal(since, filtered.Since);
+   Assert.Equal(20, filtered.Items.Count);
+   Assert.Equal(since, filtered.Items.Last().OccurredAt);
+   Assert.Null(filtered.NextAt);
+   var empty = await home.Incidents("second-home", null, null, null, null, since);
+   Assert.Empty(empty.Items);
    Assert.Empty((await home.Incidents("second-home",null,null,null,null)).Items);
    await using(var c=new NpgsqlConnection(connection)){await c.OpenAsync();await using var update=new NpgsqlCommand("UPDATE tenant_home_cameras SET last_seen=now()-interval '6 minutes' WHERE tenant_id='local-demo' AND camera_id='front'",c);await update.ExecuteNonQueryAsync();}
    await home.CheckOffline();await home.CheckOffline();
