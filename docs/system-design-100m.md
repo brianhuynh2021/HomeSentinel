@@ -26,6 +26,10 @@ Repo có `scripts/http_scale.js` cho k6 với ba luồng độc lập: API đọ
 
 Scale CI chạy đúng hỗn hợp mặc định 25 request/s trong 30 giây trên edge với hai API replica và kiểm tra lỗi HTTP, checks và dropped iterations của k6. Đây là gate hồi quy nhỏ để bắt lỗi khi thay đổi API hoặc triển khai; CI không đo hàng triệu tài khoản, tải mục tiêu hàng chục nghìn request/s, saturation, HA hoặc SLO.
 
+### CI smoke measurement (2026-12-06, commit `833d45f`)
+
+GitHub Actions run [47662136927](https://github.com/brianhuynh2021/HomeSentinel/actions/runs/47662136927) exercised the mixed workload through Nginx with two API replicas, three workers and two gateway replicas. k6 issued 754 HTTP requests over 30 seconds (24.91 requests/s), with 0 failed requests, 0 dropped iterations and 753/753 successful endpoint checks. HTTP latency was p95 10.93 ms, p99 595.57 ms and max 1.05 s. This is one shared-runner smoke measurement; it does not establish a stable baseline, production throughput, or an SLO.
+
 ### Local reference run (2026-12-02)
 
 On one Docker Desktop host with the local scale profile (2 API containers, 3 workers, one Redpanda node, one PostgreSQL primary, one Redis node, one SQLite gateway (the historical configuration before the PostgreSQL outbox migration)), `EVENTS=100 CONCURRENCY=20 THROTTLE_RETRY_SECONDS=30 python3 scripts/load_test.py` accepted and processed 100/100 synthetic heartbeats in 9.80 seconds (10.2 events/s). Gateway acknowledgement p50/p95/p99 was 162/2,165/4,056 ms; end-to-end p50/p95/p99 was 1,530/4,725/6,509 ms. The run encountered 309 HTTP 429 responses, all from the local Nginx edge; it retried them with backoff. No API-level quota rejections or transient API failures occurred in this run. Local Nginx is intentionally capped at 30 requests/second per source IP; polling contributes substantial request load. This is a reproducible local smoke benchmark, not representative of a distributed production workload and not evidence for the 100-million-user, billion-request or availability targets.
