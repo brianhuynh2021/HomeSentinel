@@ -67,6 +67,7 @@ Ví dụ xuyên suốt: người dùng chọn camera `gate`, tạo event giả l
 5. Nếu cùng tenant/event ID đã có payload giống hệt bản serialize, gateway trả `200 already_queued`. Nếu cùng ID nhưng payload khác, trả `409 conflict`. Cơ chế này chống gửi lại cùng event ID ở cửa nhận.
 6. Nếu PostgreSQL không ghi được, gateway không thể xác nhận đã nhận event. Nếu API không gọi được gateway hoặc timeout, API trả `503`; client phải kiểm tra trạng thái bằng event ID trước khi quyết định gửi lại.
 7. `GET /api/gateway/events/{eventId}` đọc trạng thái outbox theo tenant. `pending` nghĩa là còn chờ gửi; `published` nghĩa là Kafka đã ACK và gateway đã cập nhật row. Không trạng thái nào ở đây chứng minh worker xử lý xong.
+8. Trạng thái tổng hợp dùng `gateway_outbox_stats` theo tenant/camera. Enqueue và publish cập nhật bộ đếm trong cùng transaction với outbox, nên dashboard không phải đếm toàn bộ lịch sử event mỗi lần poll.
 
 **Vì sao thiết kế vậy:** Nếu gửi Kafka trước rồi mới lưu DB, gateway có thể mất dấu event khi broker không sẵn sàng. Outbox cho phép nhận và lưu event trong PostgreSQL trước, rồi worker nền thử gửi sau. Đổi lại, PostgreSQL phải hoạt động để nhận event; bảng outbox hiện chưa có chính sách retention tự động.
 

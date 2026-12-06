@@ -1,5 +1,5 @@
 """Shared test helper for owner bearer credentials."""
-import json, os, pathlib, subprocess, urllib.request
+import hashlib, json, os, pathlib, subprocess, urllib.request
 
 BASE=os.environ.get('HOMESENTINEL_URL','http://localhost:8080').rstrip('/')
 _authorization=None
@@ -32,5 +32,15 @@ def clear_login_quotas():
     else:
         command=['docker','compose','exec','-T','redis','redis-cli']
     keys=subprocess.run(command+['--scan','--pattern','homesentinel:quota:v1:login-*'],check=True,capture_output=True,text=True).stdout.splitlines()
+    if keys:
+        subprocess.run(command+['DEL',*keys],check=True,stdout=subprocess.DEVNULL)
+
+def clear_tenant_request_quota(tenant_id):
+    """Clear only one local household's request-quota buckets for an isolated test."""
+    if not tenant_id or any(char not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_' for char in tenant_id):
+        raise ValueError('Invalid tenant ID')
+    partition=hashlib.sha256(tenant_id.encode()).hexdigest()
+    command=['docker','compose','exec','-T','redis','redis-cli']
+    keys=subprocess.run(command+['--scan','--pattern',f'homesentinel:quota:v1:api-tenant:{partition}:*'],check=True,capture_output=True,text=True).stdout.splitlines()
     if keys:
         subprocess.run(command+['DEL',*keys],check=True,stdout=subprocess.DEVNULL)

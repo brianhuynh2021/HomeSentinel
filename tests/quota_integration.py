@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Verify Redis-shared tenant quotas across API replicas and fail-closed Redis loss."""
-import json, os, subprocess, time, urllib.error, urllib.request, uuid
+import base64, json, os, subprocess, time, urllib.error, urllib.request, uuid
 from urllib.parse import urlencode
-from auth_client import clear_login_quotas, owner_authorization, setting
+from auth_client import clear_login_quotas, clear_tenant_request_quota, owner_authorization, setting
 
 BASE=os.environ.get('HOMESENTINEL_URL','http://localhost:8080').rstrip('/')
 LIMIT=int(os.environ.get('EXPECTED_RATE_LIMIT','8'))
@@ -49,6 +49,9 @@ def wait_for_replica_growth(expression,before,replica_count,expected_delta,timeo
 
 clear_login_quotas()
 owner=owner_authorization()
+owner_payload=owner.split()[1].split('.')[1]
+owner_tenant=json.loads(base64.urlsafe_b64decode(owner_payload+'='*((4-len(owner_payload)%4)%4)))['tenant_id']
+clear_tenant_request_quota(owner_tenant)
 code,tenant,_=request('/api/auth/tenants','POST',{'name':'Quota test '+uuid.uuid4().hex[:8]},owner)
 assert code==201,f'could not provision quota test household: {code}'
 code,session,_=request('/api/auth/login','POST',{'username':setting('HOMESENTINEL_USER','demo'),'password':setting('HOMESENTINEL_PASSWORD','local-demo-change-me'),'tenantId':tenant['tenantId']})
