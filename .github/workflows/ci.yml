@@ -50,6 +50,7 @@ jobs:
     env:
       AUTH_SIGNING_KEY: ci-only-signing-key-not-for-production-123456789
       GATEWAY_INTERNAL_TOKEN: ci-only-gateway-token-not-for-production-123456789
+      AUTH_LOGIN_ATTEMPTS_PER_MINUTE: "1000"
     steps:
       - uses: actions/checkout@v4
       - name: Verify PWA shell routing
