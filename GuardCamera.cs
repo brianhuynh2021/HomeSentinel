@@ -55,18 +55,23 @@ sealed class GuardSettings(Database database) {
  }
 }
 
-sealed class GuardMailer {
+interface IGuardMailer {
+ bool Ready {get;}
+ Task Send(IReadOnlyList<string> recipients,string reason,string camera,byte[]? jpeg,CancellationToken stop,DateTimeOffset? capturedAt=null);
+}
+
+sealed class GuardMailer : IGuardMailer {
  readonly string host=Environment.GetEnvironmentVariable("GUARD_SMTP_HOST")??"";
  readonly string user=Environment.GetEnvironmentVariable("GUARD_SMTP_USER")??"";
  readonly string password=Environment.GetEnvironmentVariable("GUARD_SMTP_PASSWORD")??"";
  readonly string from=Environment.GetEnvironmentVariable("GUARD_SMTP_FROM")??"";
  readonly int port=int.TryParse(Environment.GetEnvironmentVariable("GUARD_SMTP_PORT"),out var p)?p:587;
  public bool Ready => !string.IsNullOrWhiteSpace(host) && !string.IsNullOrWhiteSpace(user) && !string.IsNullOrWhiteSpace(password) && MailAddress.TryCreate(from,out _) && port is > 0 and <= 65535;
- public async Task Send(IReadOnlyList<string> recipients,string reason,string camera,byte[]? jpeg,CancellationToken stop) {
+ public async Task Send(IReadOnlyList<string> recipients,string reason,string camera,byte[]? jpeg,CancellationToken stop,DateTimeOffset? capturedAt=null) {
   using var message=new MailMessage {
    From=new MailAddress(from),
-   Subject=reason=="person_approaching"?"HomeSentinel: người di chuyển trước camera":reason=="person"?"HomeSentinel: phát hiện người":reason=="motion"?"HomeSentinel: phát hiện chuyển động":"HomeSentinel: camera bị ngắt",
-   Body=$"Chế độ canh phòng ghi nhận {(reason=="person_approaching"?"người di chuyển trước camera":reason=="person"?"có người trước camera":reason=="motion"?"chuyển động":"camera ngừng hoạt động")} tại khu vực {camera} lúc {DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7)):dd/MM/yyyy HH:mm:ss} (giờ Việt Nam). Hãy kiểm tra trực tiếp; đây không phải xác nhận có người lạ."
+   Subject=reason=="test"?"HomeSentinel: ảnh thử từ điện thoại":reason=="person_approaching"?"HomeSentinel: người di chuyển trước camera":reason=="person"?"HomeSentinel: phát hiện người":reason=="motion"?"HomeSentinel: phát hiện chuyển động":"HomeSentinel: camera bị ngắt",
+   Body=reason=="test"?"Đây là ảnh thử kết nối, không phải cảnh báo phát hiện người.":$"Chế độ canh phòng ghi nhận {(reason=="person_approaching"?"người di chuyển trước camera":reason=="person"?"có người trước camera":reason=="motion"?"chuyển động":"camera ngừng hoạt động")} tại khu vực {camera} lúc {(capturedAt??DateTimeOffset.UtcNow).ToOffset(TimeSpan.FromHours(7)):dd/MM/yyyy HH:mm:ss} (giờ Việt Nam). Email gửi lúc {DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7)):dd/MM/yyyy HH:mm:ss}. Hãy kiểm tra trực tiếp; đây không phải xác nhận có người lạ."
   };
   foreach(var recipient in recipients)message.Bcc.Add(new MailAddress(recipient));
   if(jpeg is not null)message.Attachments.Add(new Attachment(new MemoryStream(jpeg),"guard-photo.jpg","image/jpeg"));
@@ -79,20 +84,23 @@ sealed class GuardMailer {
 static class GuardCameraEndpoints {
  const int MaxPhotoBytes=350_000;
  static bool ValidJpeg(byte[] bytes) => bytes.Length is >= 4 and <= MaxPhotoBytes && bytes[0]==0xff && bytes[1]==0xd8 && bytes[^2]==0xff && bytes[^1]==0xd9;
- static string DeviceToken(HttpContext ctx){var auth=ctx.Request.Headers.Authorization.ToString();return auth.StartsWith("Bearer ",StringComparison.Ordinal)?auth[7..]:ctx.Request.Headers["X-Guard-Token"].ToString();}
+ internal static string DeviceToken(HttpContext ctx){var auth=ctx.Request.Headers.Authorization.ToString();return auth.StartsWith("Bearer ",StringComparison.Ordinal)?auth[7..]:ctx.Request.Headers["X-Guard-Token"].ToString();}
 
  public static void MapGuardCamera(this WebApplication app) {
-  app.MapPost("/api/guard/devices/{camera}/token",async (string camera,HttpContext ctx,GuardSettings settings)=>{
+  app.MapPost("/api/guard/devices/{camera}/token",async (string camera,HttpContext ctx,GuardSettings settings,NativeGuardStore native)=>{
    if(!IdentityEndpoints.IsOwner(ctx.User))return Results.StatusCode(403);
    if(camera is not ("front" or "gate" or "back"))return Results.BadRequest(new {message="Camera không hợp lệ."});
+   await native.CancelPairing(ctx.User.FindFirst("tenant_id")!.Value,camera);
    var token=await settings.ProvisionDevice(ctx.User.FindFirst("tenant_id")!.Value,camera);
+   if(token is not null)await native.ResetLive(ctx.User.FindFirst("tenant_id")!.Value,camera);
    return token is null?Results.NotFound(new {message="Không tìm thấy camera trong hộ gia đình."}):Results.Ok(new {cameraId=camera,deviceToken=token});
   });
-  app.MapDelete("/api/guard/devices/{camera}/token",async (string camera,HttpContext ctx,GuardSettings settings)=>{
+  app.MapDelete("/api/guard/devices/{camera}/token",async (string camera,HttpContext ctx,GuardSettings settings,NativeGuardStore native)=>{
    if(!IdentityEndpoints.IsOwner(ctx.User))return Results.StatusCode(403);
+   await native.CancelPairing(ctx.User.FindFirst("tenant_id")!.Value,camera);
    return await settings.RevokeDevice(ctx.User.FindFirst("tenant_id")!.Value,camera)?Results.NoContent():Results.NotFound();
   });
-  app.MapGet("/api/guard/settings",async (HttpContext ctx,GuardSettings settings,GuardMailer mailer) => {
+  app.MapGet("/api/guard/settings",async (HttpContext ctx,GuardSettings settings,IGuardMailer mailer) => {
    var tenant=ctx.User.FindFirst("tenant_id")!.Value;
    return Results.Ok(new GuardSettingsView(await settings.Get(tenant),mailer.Ready));
   });
@@ -105,25 +113,28 @@ static class GuardCameraEndpoints {
    await settings.Set(ctx.User.FindFirst("tenant_id")!.Value,emails);
    return Results.Ok(new {recipientEmails=emails});
   });
-  app.MapGet("/api/guard/device/status",async (string? camera,HttpContext ctx,GuardSettings settings,GuardMailer mailer) => {
+  app.MapGet("/api/guard/device/status",async (string? camera,HttpContext ctx,GuardSettings settings,IGuardMailer mailer) => {
    var device=await settings.ResolveDevice(DeviceToken(ctx));if(device is null)return Results.Unauthorized();
    if(camera is not null&&camera!=device.CameraId)return Results.StatusCode(403);
    return Results.Ok(new {cameraId=device.CameraId,mailReady=mailer.Ready,recipientConfigured=(await settings.Get(device.TenantId)).Length>0});
   });
-  app.MapPost("/api/guard/device/photo",async (HttpContext ctx,GuardSettings settings,GuardMailer mailer,IConnectionMultiplexer redis) => {
+  app.MapPost("/api/guard/device/photo",async (HttpContext ctx,GuardSettings settings,IGuardMailer mailer,IConnectionMultiplexer redis,NativeGuardStore native,IHostApplicationLifetime lifetime) => {
    var device=await settings.ResolveDevice(DeviceToken(ctx));if(device is null)return Results.Unauthorized();
    if(ctx.Request.Query["camera"].ToString()!=device.CameraId)return Results.StatusCode(403);
-   return await SendPhoto(ctx,device.TenantId,settings,mailer,redis);
+   return await SendPhoto(ctx,device.TenantId,settings,mailer,redis,native,device,lifetime.ApplicationStopping);
   });
-  app.MapPost("/api/guard/photo",async (HttpContext ctx,GuardSettings settings,GuardMailer mailer,IConnectionMultiplexer redis) => {
+  app.MapPost("/api/guard/photo",async (HttpContext ctx,GuardSettings settings,IGuardMailer mailer,IConnectionMultiplexer redis) => {
    if(!IdentityEndpoints.CanWrite(ctx.User))return Results.StatusCode(403);
    return await SendPhoto(ctx,ctx.User.FindFirst("tenant_id")!.Value,settings,mailer,redis);
   });
  }
- static async Task<IResult> SendPhoto(HttpContext ctx,string tenant,GuardSettings settings,GuardMailer mailer,IConnectionMultiplexer redis) {
+ static IResult ReceiptResult(NativeReceipt receipt) => !receipt.SameContent
+  ? Results.Conflict(new {message="Event ID đã được dùng cho nội dung khác."})
+  : Results.Json(new {sent=receipt.State=="sent",status=receipt.State,message=receipt.State=="unknown"?"Không xác nhận được kết quả SMTP; không tự gửi lại để tránh email trùng.":null},statusCode:receipt.State=="sending"?202:200);
+ static async Task<IResult> SendPhoto(HttpContext ctx,string tenant,GuardSettings settings,IGuardMailer mailer,IConnectionMultiplexer redis,NativeGuardStore? native=null,GuardDeviceIdentity? device=null,CancellationToken stop=default) {
    var reason=ctx.Request.Query["reason"].ToString();
    var camera=ctx.Request.Query["camera"].ToString();
-   if(reason is not ("person" or "person_approaching" or "motion" or "camera_lost") || camera is not ("front" or "gate" or "back"))return Results.BadRequest(new {message="Loại cảnh báo hoặc khu vực không hợp lệ."});
+   if(!(reason is "person" or "person_approaching" or "motion" or "camera_lost" || device is not null && reason=="test") || camera is not ("front" or "gate" or "back"))return Results.BadRequest(new {message="Loại cảnh báo hoặc khu vực không hợp lệ."});
    if(!mailer.Ready)return Results.Json(new {message="Chưa cấu hình SMTP cho chế độ canh phòng."},statusCode:503);
    var recipients=await settings.Get(tenant);
    if(recipients.Length==0)return Results.Json(new {message="Chưa cài đặt email nhận cảnh báo."},statusCode:409);
@@ -139,15 +150,36 @@ static class GuardCameraEndpoints {
     jpeg=buffer.Length==0&&reason=="camera_lost"?null:buffer.ToArray();
    }
    if(jpeg is not null && !ValidJpeg(jpeg))return Results.BadRequest(new {message="Ảnh JPEG không hợp lệ hoặc quá lớn."});
+   var eventId=ctx.Request.Headers["X-Guard-Event-ID"].ToString();
+   byte[]? digest=null;
+   DateTimeOffset? capturedAt=null;
+   var capturedHeader=ctx.Request.Headers["X-Guard-Captured-At"].ToString();
+   if(device is not null && capturedHeader.Length>0) {
+    if(!DateTimeOffset.TryParse(capturedHeader,System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.AssumeUniversal,out var parsed) || parsed<DateTimeOffset.UtcNow.AddDays(-1) || parsed>DateTimeOffset.UtcNow.AddMinutes(5))return Results.BadRequest(new {message="Thời gian chụp ảnh không hợp lệ hoặc quá hạn 24 giờ."});
+    capturedAt=parsed.ToUniversalTime();
+   }
+   if(device is not null && native is not null && eventId.Length>0) {
+    if(!Guid.TryParseExact(eventId,"D",out _))return Results.BadRequest(new {message="Event ID không hợp lệ."});
+    digest=SHA256.HashData(Encoding.UTF8.GetBytes(reason+":"+camera+":"+capturedAt?.ToString("O")).Concat(jpeg??[]).ToArray());
+    var previous=await native.Receipt(device,eventId,digest);if(previous is not null)return ReceiptResult(previous);
+   }
    var quotaReason=reason is "person" or "person_approaching" ? "person" : reason;
    var key=$"homesentinel:guard-mail:{tenant}:{quotaReason}";
    bool reserved;
    try {reserved=await redis.GetDatabase().StringSetAsync(key,"1",TimeSpan.FromSeconds(quotaReason=="person"?2:30),When.NotExists);}
    catch(RedisException){return Results.Json(new {message="Tạm thời không thể kiểm soát tần suất gửi email."},statusCode:503);}
    if(!reserved)return Results.Json(new {message=quotaReason=="person"?"Cảnh báo người vừa được gửi; hãy đợi 2 giây.":"Cảnh báo cùng loại vừa được kích hoạt; hãy đợi 30 giây."},statusCode:429);
-   try {await mailer.Send(recipients,reason,camera,jpeg,ctx.RequestAborted);return Results.Ok(new {sent=true,hasPhoto=jpeg is not null,recipientCount=recipients.Length});}
+   if(digest is not null) {
+    var previous=await native!.Reserve(device!,eventId,digest);if(previous is not null)return ReceiptResult(previous);
+   }
+   try {
+    await mailer.Send(recipients,reason,camera,jpeg,digest is null?ctx.RequestAborted:stop,capturedAt);
+    if(digest is not null)await native!.Complete(device!,eventId,"sent");
+    return Results.Ok(new {sent=true,status="sent",hasPhoto=jpeg is not null,recipientCount=recipients.Length});
+   }
    catch(OperationCanceledException) when(ctx.RequestAborted.IsCancellationRequested){throw;}
    catch(Exception ex) when(ex is SmtpException or OperationCanceledException or InvalidOperationException) {
+    if(digest is not null) {await native!.Complete(device!,eventId,"unknown");return ReceiptResult(new("unknown",true));}
     return Results.Json(new {message="Không gửi được email. Kiểm tra cấu hình SMTP và kết nối."},statusCode:502);
    }
   }

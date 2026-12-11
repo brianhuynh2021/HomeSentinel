@@ -1,0 +1,6 @@
+<resources>
+    <string name="light_start" translatable="false">22:00</string>
+    <string name="light_end" translatable="false">06:00</string>
+    <string name="last_frame">Khung hình gần nhất: %1$d giây trước\n</string>
+    <string name="live_status">%1$s\nĐèn: %2$s\n%3$s%4$s</string>
+</resources>

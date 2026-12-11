@@ -25,7 +25,7 @@ function request(url, mode='cors', method='GET') {
 }
 (async () => {
   await lifecycle('install');
-  assert(entries.has('/') && entries.has('/app.js?v=26') && entries.has('/guard.js?v=9') && entries.has('/style.css?v=25') && entries.has('/icons/icon-512.png?v=2'));
+  assert(entries.has('/') && entries.has('/app.js?v=26') && entries.has('/guard.js?v=9') && entries.has('/style.css?v=26') && entries.has('/icons/icon-512.png?v=2'));
   assert(skipped, 'new worker should activate after shell caching');
   await lifecycle('activate');
   assert.deepEqual(cacheNames, ['unrelated-cache']);

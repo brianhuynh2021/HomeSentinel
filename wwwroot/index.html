@@ -1,4 +1,4 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101d36"><meta name="description" content="Theo dõi sự kiện camera tại nhà"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icons/icon.svg?v=2" type="image/svg+xml"><link rel="stylesheet" href="/style.css?v=25"><title>HomeSentinel — An ninh tại nhà</title></head><body>
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101d36"><meta name="description" content="Theo dõi sự kiện camera tại nhà"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icons/icon.svg?v=2" type="image/svg+xml"><link rel="stylesheet" href="/style.css?v=26"><title>HomeSentinel — An ninh tại nhà</title></head><body>
 <div class="app"><aside class="sidebar"><div class="brand"><span class="brand-icon"><img src="/icons/icon.svg?v=2" alt=""></span><div>homesentinel<small>AN NINH TẠI NHÀ</small></div></div><div class="workspace"><span class="workspace-icon">✳</span><div><strong>Nhà của tôi</strong><small>Nhà và camera</small></div><span class="chevrons">⌄</span></div><div class="side-label">TRANG CHÍNH</div><nav><button class="nav active" data-view="home"><span>⌂</span> An ninh tại nhà <i id="home-alert-count">—</i></button></nav><div class="side-bottom"><div class="help-icon">✳</div><strong>Giám sát khu vực tại nhà.</strong><p>Theo dõi chuyển động và kiểm tra cảnh báo.</p><span>BẢN THỬ NGHIỆM <b>●</b></span></div><div class="profile"><span>HM</span><div><strong id="account-name">HomeSentinel</strong><small id="account-role">Đăng nhập khi sử dụng</small></div><b>···</b></div></aside>
 <main><header class="topbar"><div class="breadcrumbs">Nhà của tôi <span>/</span> <strong id="breadcrumb">An ninh tại nhà</strong></div><div class="top-actions"><div class="guard-shortcut" id="guard-shortcut" data-state="off" aria-label="Điều khiển canh phòng" hidden><span class="guard-shortcut-dot" aria-hidden="true"></span><span id="guard-shortcut-label">Chưa bật</span><button id="guard-shortcut-action" type="button">Bật canh phòng</button></div><button class="install-button" id="install-app" hidden>Cài ứng dụng</button><span class="top-date" id="today"></span><button class="account-button" id="account-action" type="button">Đăng nhập</button></div></header>
 <div class="content"><div id="connection-status" class="connection-status" role="status" hidden></div><div class="page-heading"><div><div class="eyebrow"><span></span> HOMESENTINEL</div><h1 id="page-title">Canh phòng tại nhà</h1><p id="page-subtitle">Bật camera trên thiết bị này để nhận ảnh qua email khi có chuyển động.</p></div></div>
@@ -21,6 +21,22 @@
     <div class="guard-visual"><div class="guard-visual-head"><span>XEM TRƯỚC CAMERA</span><span id="guard-preview-state">Chưa bật</span></div><div class="phone-preview guard-preview"><video id="guard-video" autoplay muted playsinline hidden></video><div id="guard-placeholder"><span aria-hidden="true">⌁</span><strong>Camera chưa bật</strong><small>Hình ảnh chỉ hiển thị sau khi bạn bật canh phòng.</small></div></div></div>
   </div>
   <details class="guard-config" id="guard-config"><summary><span>Email nhận ảnh cảnh báo</span><span id="guard-email-summary">Đang tải…</span><span aria-hidden="true">⌄</span></summary><form id="guard-settings-form" class="guard-settings"><label for="guard-email">Email nhận cảnh báo (tối đa 5)</label><div><textarea id="guard-email" rows="2" maxlength="1300" placeholder="email1@gmail.com, email2@gmail.com" required></textarea><button class="row-button" type="submit">Lưu email</button></div><small class="guard-email-help">Ngăn cách bằng dấu phẩy, dấu chấm phẩy hoặc xuống dòng. Người nhận được ẩn với nhau.</small><button id="guard-test-siren" class="guard-test-siren" type="button">Thử còi một lần</button><p id="guard-settings-status" class="status-message" role="status"></p></form></details>
+  <details class="guard-config" id="android-guard-panel">
+    <summary><span>Điện thoại Android làm camera AI</span><span>Ghép nối và trạng thái</span></summary>
+    <div class="android-guard-setup">
+      <p>Cài HomeSentinel Guard trên điện thoại, rồi quét mã ghép nối. AI chạy trên máy; ảnh cảnh báo gửi qua máy chủ này. Bản Android đang thử nghiệm, cần kiểm tra trên điện thoại thật.</p>
+      <label for="android-server">Địa chỉ HTTPS điện thoại truy cập được</label>
+      <input id="android-server" type="url" placeholder="https://192.168.1.10:8443" autocomplete="off">
+      <label for="android-zone">Khu vực cho điện thoại</label>
+      <select id="android-zone"><option value="front">Sân trước</option><option value="gate">Cổng và trước nhà</option><option value="back">Sau nhà</option></select>
+      <div class="guard-actions"><button id="android-pair" type="button">Tạo mã ghép nối 5 phút</button><button id="android-cancel-pair" type="button" hidden>Hủy mã</button><button id="android-revoke" type="button">Thu hồi điện thoại ở khu vực này</button></div>
+      <p id="android-pair-status" role="status">Chỉ chủ nhà được ghép nối hoặc thu hồi thiết bị. Ghép nối mới thay thế điện thoại cũ của cùng khu vực.</p>
+      <div id="android-pair-qr" aria-label="Mã QR ghép nối một lần" hidden></div>
+      <button id="android-refresh" type="button">Làm mới trạng thái điện thoại</button>
+      <p id="android-device-status" role="status">Chưa tải trạng thái.</p>
+      <p><small>“Đang canh” cần có khung hình và trạng thái mới. Ảnh email hiện chưa lưu vào nhật ký sự kiện; không có xem video từ xa. Cần cài APK, thiết lập HTTPS và kiểm tra email trước khi sử dụng.</small></p>
+    </div>
+  </details>
   <p class="guard-note">Canh phòng trên web cần giữ tab này hiển thị. Chuyển tab hoặc camera ngắt sẽ kích hoạt cảnh báo. Nhận diện người có thể bỏ sót; hệ thống không nhận diện danh tính.</p>
 </section>
 <details class="demo-tools" id="demo-tools" open><summary><span><strong>Trình diễn luồng sự kiện</strong><small>Tạo sự kiện, theo dõi xử lý và kiểm tra cảnh báo</small></span><span aria-hidden="true">⌄</span></summary>
@@ -54,4 +70,4 @@
     <p class="login-note">Dữ liệu demo · phiên đăng nhập chỉ lưu trong tab này</p>
   </form>
 </dialog>
-<script src="/vendor/person/tf.min.js" defer></script><script src="/vendor/person/coco-ssd.min.js" defer></script><script src="/app.js?v=26" defer></script><script src="/guard.js?v=9" defer></script></body></html>
+<script src="/vendor/person/tf.min.js" defer></script><script src="/vendor/person/coco-ssd.min.js" defer></script><script src="/app.js?v=26" defer></script><script src="/guard.js?v=9" defer></script><script src="/vendor/qrcode.js" defer></script><script src="/native-guard.js?v=1" defer></script></body></html>

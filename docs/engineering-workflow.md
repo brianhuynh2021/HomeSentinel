@@ -18,6 +18,7 @@ The [current architecture diagrams](architecture.md) show the deployed component
 | --- | --- |
 | Browser | UI and local detection in `wwwroot/`; event demo sends metadata, while browser guard uploads bounded alert JPEGs for email. |
 | API | `Program.cs`, `Identity.cs`, `Quota.cs`, `HomeSecurity.cs`, `GuardCamera.cs`: authentication, quotas, tenant-scoped state and guard email. |
+| Android guard | `android-guard/`: CameraX foreground service, bundled LiteRT detector, QR pairing, Keystore-encrypted token/photo queue; `NativeGuard.cs` handles pairing, liveness and photo receipts. Native photos use API/SMTP directly, outside the event outbox. |
 | Mac guard | `mac-guard/`: separate native camera, detection, local recipient settings, Keychain and direct Gmail delivery. |
 | Gateway | `Gateway.cs`: writes events to a PostgreSQL outbox, then a publisher sends them to Kafka. The API proxy derives the tenant from the signed-in session and authenticates to gateway with a shared internal bearer token. |
 | Worker | `HomeWorker` in `HomeSecurity.cs`: consumes Kafka, validates events, writes results and alerts to PostgreSQL, then commits offsets; invalid events go to a dead-letter topic. |
@@ -44,6 +45,7 @@ When a real camera connection service is specified, define at least these test c
 ## 4. Verify: check and report
 
 - Review correctness, failures, races, resources, security, and maintainability as appropriate. For a code review, give file/line, severity, root cause, reproduction, and a proposed fix; distinguish suspicion from confirmed defects.
+- Android checks: `cd android-guard && ./gradlew testDebugUnitTest lintDebug assembleDebug`; locked-screen camera, model inference, torch, TLS, Keystore and battery/thermal behavior still require a target Android device. `node tests/native_guard_ui_test.js` covers the portal pairing flow; native backend tests use isolated PostgreSQL/Redis and a fake SMTP mailer.
 - Quick UI check: `node tests/pwa_shell_test.js`. Build: `dotnet build` or `docker compose build` when the respective tool is available.
 - CI in [.github/workflows/ci.yml](../.github/workflows/ci.yml) runs the PWA test and a set of integration tests after starting Compose. Other tests and their prerequisites are in the README. Integration tests write data; `gateway_integration.py` and `quota_integration.py` also stop and restart services. Do not run them while another task depends on the stack. CI uses `docker compose down -v` in its isolated environment; do not copy the volume-deletion command into an environment containing data that must be kept.
 - Report commands run, results, checks not performed and why. Update documentation when behavior or operations change.

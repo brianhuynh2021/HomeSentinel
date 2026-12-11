@@ -320,7 +320,7 @@ sequenceDiagram
 
 **Observed:** The model and pixel comparison run in the browser. The client sends the first detected person image, then attempts follow-up images while the detected person is moving, at least three seconds apart. It re-arms the initial person alert after five seconds without a detection; capture continues until disarmed or stopped by another condition. The UI also submits periodic heartbeat metadata through the gateway, but person-photo alerts themselves bypass the event outbox and Kafka. Evidence: [`wwwroot/guard.js:108`](../wwwroot/guard.js#L108), [`wwwroot/guard.js:127`](../wwwroot/guard.js#L127), [`wwwroot/guard.js:196`](../wwwroot/guard.js#L196).
 
-**Observed:** The authenticated photo endpoint accepts owner/member writes, validates a JPEG up to 350,000 bytes, loads one to five tenant recipients, and rate-limits via Redis before SMTP. The owner alone can change recipients; the SMTP sender is deployment-wide. The device-token endpoints are separate and map to the local demo tenant. An SMTP response confirms server acceptance, not inbox delivery. Errors are returned to the UI; no durable photo queue or retry exists. Evidence: [`GuardCamera.cs:19`](../GuardCamera.cs#L19), [`GuardCamera.cs:41`](../GuardCamera.cs#L41), [`GuardCamera.cs:62`](../GuardCamera.cs#L62), [`Program.cs:48`](../Program.cs#L48).
+**Observed:** The authenticated photo endpoint accepts owner/member writes, validates a JPEG up to 350,000 bytes, loads one to five tenant recipients, and rate-limits via Redis before SMTP. The owner alone can change recipients; the SMTP sender is deployment-wide. The device-token endpoints resolve a credential to exactly one tenant and camera. An SMTP response confirms server acceptance, not inbox delivery. Errors are returned to the browser UI; the browser has no durable photo queue or retry. The Android client described below has its own bounded queue and receipt protocol. Evidence: [`GuardCamera.cs:19`](../GuardCamera.cs#L19), [`GuardCamera.cs:41`](../GuardCamera.cs#L41), [`GuardCamera.cs:62`](../GuardCamera.cs#L62), [`Program.cs:48`](../Program.cs#L48).
 
 **Observed:** This guard needs the page visible and the device awake. Camera loss triggers a local siren and an attempt to email the last frame; failure to load or run detection stops guard. It does not identify a person or establish intent. Evidence: [`wwwroot/guard.js:118`](../wwwroot/guard.js#L118), [`wwwroot/guard.js:192`](../wwwroot/guard.js#L192), [`wwwroot/guard.js:284`](../wwwroot/guard.js#L284).
 
@@ -343,6 +343,28 @@ flowchart LR
 
 **Unknown:** Detection accuracy, email latency and capture behavior with a locked screen on a particular Mac have not been established by the source or the synthetic tests. The app requires camera and Keychain access and a live network; it does not locate lost devices.
 
+## 8. Android guard: native camera, pairing and bounded photo retry
+
+```mermaid
+flowchart LR
+    owner["Owner portal"] -->|"Create 5-minute single-use pairing"| api["API / NativeGuard.cs"]
+    owner -->|"QR: HTTPS server + camera + temporary code"| phone["Android native guard"]
+    phone -->|"Exchange code; server stores token hash"| api
+    phone --> local["CameraX + bundled LiteRT person detector"]
+    local --> queue["Keystore-encrypted bounded SQLite photo queue"]
+    queue -->|"JPEG + scoped token + stable event ID"| api
+    api --> receipts["PostgreSQL receipt: sending / sent / unknown"]
+    api -->|"Once per reserved photo ID"| smtp["SMTP sender"]
+    phone -->|"Heartbeat and frame age"| api
+    api -->|"Missing state/frames or error"| alerts["Tenant dashboard alert"]
+```
+
+**Implemented in source:** owner-managed one-time pairing with an atomic code exchange, camera-scoped device credentials, device liveness separate from simulated camera events, bounded encrypted client photo retries and a server photo-content receipt. SMTP and images bypass the event gateway/Kafka; receipts store hashes, not images. API instances coordinate the liveness/retention sweep with a PostgreSQL advisory lock. Intentional stop is distinct from missing heartbeats. The liveness fields are self-reported by the client, not verified proof of capture.
+
+**Delivery limit:** a receipt prevents retrying SMTP after a successful or uncertain attempt. An uncertain SMTP result or process death can lose an email; there is no exactly-once/inbox-delivery guarantee. Existing native callers without an event ID keep their original direct-send behavior. Receipts retain at least seven days; the Android queue refuses photos older than 24 hours. Background cleanup can be delayed by Android.
+
+**Device limit:** CameraX runs in a user-started foreground service; flash may be manual or follow a local-time lighting window while monitoring is armed. No background camera auto-start, remote streaming, continuous recording, infrared night vision, or offline email/push is implemented. Locked-screen operation, actual inference/thermal behavior and an overnight soak must be verified on the target phone. Evidence: [`android-guard/`](../android-guard/README.md), [`NativeGuard.cs`](../NativeGuard.cs), [`GuardCamera.cs`](../GuardCamera.cs), [`wwwroot/native-guard.js`](../wwwroot/native-guard.js).
+
 ## State and acknowledgement reference
 
 | Stage | Durable state / signal | What it proves |
@@ -358,5 +380,5 @@ flowchart LR
 - PostgreSQL must be available for the gateway to accept new events. If Kafka is unavailable or forwarding is paused, accepted events stay pending in the outbox; old published payloads have preview-first manual cleanup, not automatic retention.
 - The default stack has one broker, database, cache and gateway. The scale profile can run multiple API, worker and gateway processes, but broker/database/cache/edge remain singletons and local replicas do not establish high availability or a measured throughput target.
 - There is no RTSP ingestion, video storage, real ALPR, external AI provider or production cloud deployment. The Kubernetes bundle is a local demonstration, not verified failover.
-- API access is authenticated and tenant-scoped, except the separately token-protected local device routes. Gateway routes require a shared internal service token; browser cameras have no separate device identity.
+- API access is authenticated and tenant-scoped, except the single-use pairing exchange and separately token-protected device routes. Gateway routes require a shared internal service token; browser cameras have no separate device identity.
 - The code does not implement remote device location, a device-tracking backend, production delivery guarantees, or persistent guard-photo history. The browser guard and Mac guard have different configuration and delivery paths.

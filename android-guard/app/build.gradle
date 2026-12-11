@@ -1,0 +1,40 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.homesentinel.guard'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.homesentinel.guard'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '0.1.0'
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    androidResources { noCompress += 'tflite' }
+    buildTypes { release { minifyEnabled false } }
+    testOptions { unitTests.returnDefaultValues = true }
+}
+dependencies {
+    implementation 'androidx.activity:activity:1.10.1'
+    implementation 'androidx.work:work-runtime:2.10.1'
+    implementation 'androidx.lifecycle:lifecycle-service:2.8.7'
+    implementation 'androidx.camera:camera-core:1.4.2'
+    implementation 'androidx.camera:camera-camera2:1.4.2'
+    implementation 'androidx.camera:camera-lifecycle:1.4.2'
+    implementation 'com.google.ai.edge.litert:litert:1.4.2'
+    implementation 'com.google.ai.edge.litert:litert-api:1.4.2'
+    implementation 'com.journeyapps:zxing-android-embedded:4.3.0'
+    testImplementation 'junit:junit:4.13.2'
+}
+
+tasks.register('verifyBundledModel') {
+    def modelFile = layout.projectDirectory.file('src/main/assets/person.tflite')
+    inputs.file(modelFile)
+    doLast {
+        def actual = java.security.MessageDigest.getInstance('SHA-256').digest(modelFile.asFile.bytes).encodeHex().toString()
+        if (actual != 'cbdecd08b44c5dea3821f77c5468e2936ecfbf43cde0795a2729fdb43401e58b')
+            throw new GradleException('Bundled person model checksum mismatch')
+    }
+}
+tasks.named('preBuild').configure { dependsOn 'verifyBundledModel' }

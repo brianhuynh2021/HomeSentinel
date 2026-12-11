@@ -219,3 +219,5 @@ button:not(:disabled){transition:background-color .16s ease,color .16s ease,box-
 .demo-tools a:focus-visible{outline:3px solid #77c9a5;outline-offset:3px}
 @media(max-width:900px){.demo-workflow{grid-template-columns:1fr}}
 @media(max-width:700px){.demo-tools-content{padding:16px}.demo-intro{padding:20px}.demo-flow{gap:7px}.demo-flow a{flex:1 1 100%}.demo-flow>span{display:none}}
+
+.android-guard-setup{display:grid;gap:10px;padding:16px}.android-guard-setup input,.android-guard-setup select{width:100%;min-height:42px;padding:8px;border:1px solid #cad4e1;border-radius:8px}.android-guard-setup p{margin:4px 0;line-height:1.6}.android-guard-setup button{min-height:40px;cursor:pointer}.android-guard-setup #android-pair-qr{justify-self:start;background:white;padding:16px;max-width:100%;overflow:auto}.android-guard-setup #android-pair-qr svg{display:block;max-width:100%;height:auto}
