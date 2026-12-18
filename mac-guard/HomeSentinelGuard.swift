@@ -130,6 +130,16 @@ final class HomeSentinelGuard: NSObject, NSApplicationDelegate, NSWindowDelegate
     private var personAlerted = false
     private var previousGray: [UInt8]?
     private var lastJPEG: Data?
+    private var saveOption: NSButton!
+    private var mailOption: NSButton!
+    private var photosButton: NSButton!
+    private var linkButton: NSButton!
+    private let link = GuardLink()
+    private let album = GuardMailStore.directory.appendingPathComponent("Photos", isDirectory: true)
+    private let archiveQueue = DispatchQueue(label: "guard.photos", qos: .utility)
+    private var archive: GuardArchive?
+    private var archiveFailure = false
+    private var lastRemoteShot = Date.distantPast
     private var scheduleEnabled = false
     private var schedulePending = false
     private var scheduleStart = 23 * 60
@@ -186,23 +196,104 @@ final class HomeSentinelGuard: NSObject, NSApplicationDelegate, NSWindowDelegate
         source.resume()
         armSignal = source
         healthTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.checkCamera() }
-        setState(GuardMailStore.ready() ? "Chưa bật canh phòng" : "Cần cấu hình Gmail cảnh báo")
-        DispatchQueue.global(qos: .utility).async {
-            GuardMailStore.importBootstrapIfPresent()
-            DispatchQueue.main.async {
-                if self.currentState == "Cần cấu hình Gmail cảnh báo" && GuardMailStore.ready() {
-                    self.setState("Gmail đã cấu hình; sẵn sàng canh phòng")
+        setState("Chưa bật canh phòng")
+        cleanAlbum()
+        Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in self?.cleanAlbum() }
+        DispatchQueue.global(qos: .utility).async { GuardMailStore.importBootstrapIfPresent() }
+    }
+
+    private func prepareAlerts() throws {
+        if saveOption.state == .on && archive == nil {
+            do { archive = try GuardArchive.open(directory: album) }
+            catch { throw GuardError("Không mở được kho ảnh. Kiểm tra Keychain hoặc bỏ chọn lưu ảnh.") }
+        }
+        if mailOption.state == .on {
+            guard GuardMailStore.ready() || editMailSettings() else { throw GuardError("Hãy cài Gmail hoặc bỏ chọn gửi Gmail.") }
+            try GuardMailStore.verifyPassword()
+        }
+        archiveFailure = false
+    }
+
+    @objc private func optionsChanged() {
+        UserDefaults.standard.set(mailOption.state == .on, forKey: "sendMail")
+        UserDefaults.standard.set(saveOption.state == .on, forKey: "localPhotos")
+        if saveOption.state == .off { archive = nil; archiveFailure = false }
+        refreshWindowState()
+    }
+
+    private func cleanAlbum() {
+        let path = album
+        archiveQueue.async {
+            do { _ = try GuardArchive.prune(path) }
+            catch { DispatchQueue.main.async { self.archiveFailure = true; self.refreshWindowState() } }
+        }
+    }
+
+    private func savePhoto(_ data: Data?, reason: String) {
+        guard saveOption.state == .on, let archive, let data else { return }
+        archiveQueue.async {
+            do { try archive.save(data, reason: reason) }
+            catch { DispatchQueue.main.async { self.archiveFailure = true; self.refreshWindowState() } }
+        }
+    }
+
+    @objc private func showAlbum() {
+        do {
+            let urls = try archiveQueue.sync { try GuardArchive.prune(album) }
+            guard !urls.isEmpty else { setState("Chưa có ảnh trong 24 giờ qua"); return }
+            let reader = try archive ?? GuardArchive.open(directory: album)
+            let reasons = ["person":"Phát hiện người", "camera_lost":"Mất webcam", "window_motion":"Chuyển động trong vùng", "pulse":"Tín hiệu từ điện thoại"]
+            for (index, url) in urls.enumerated() {
+                let alert = NSAlert()
+                if let entry = try? reader.read(url), let image = NSImage(data: entry.jpeg) {
+                    let view = NSImageView(frame: NSRect(x: 0, y: 0, width: 420, height: 280))
+                    view.imageScaling = .scaleProportionallyUpOrDown
+                    view.image = image
+                    alert.accessoryView = view
+                    alert.informativeText = (reasons[entry.reason] ?? "Sự kiện") + " · " + DateFormatter.localizedString(from: entry.time, dateStyle: .short, timeStyle: .medium)
+                } else { alert.informativeText = "Ảnh đã hết hạn hoặc không thể giải mã." }
+                alert.messageText = "Ảnh trên Mac · \(index + 1)/\(urls.count)"
+                alert.addButton(withTitle: "Đóng")
+                alert.addButton(withTitle: "Ảnh tiếp")
+                alert.buttons[1].isEnabled = index + 1 < urls.count
+                alert.addButton(withTitle: "Xóa ảnh")
+                let result = alert.runModal()
+                if result == .alertFirstButtonReturn { break }
+                if result == .alertThirdButtonReturn {
+                    let confirm = NSAlert()
+                    confirm.messageText = "Xóa vĩnh viễn ảnh này?"
+                    confirm.addButton(withTitle: "Hủy")
+                    confirm.addButton(withTitle: "Xóa")
+                    if confirm.runModal() == .alertSecondButtonReturn {
+                        try archiveQueue.sync { try FileManager.default.removeItem(at: url) }
+                    }
                 }
             }
+        } catch { setState("Không mở được kho ảnh trên Mac") }
+    }
+
+    @objc private func pairLaptop() {
+        if link.paired { link.unlink(); return }
+        let alert = NSAlert()
+        alert.messageText = "Ghép với máy chủ trên Mac"
+        alert.informativeText = "Mở localhost:8080 trên Mac, vào Thiết bị → Nhóm camera và cảm biến và tạo mã Mac. Chỉ trao đổi tín hiệu, không gửi ảnh. Phiên tối đa 12 giờ."
+        let code = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 310, height: 26))
+        code.placeholderString = "Dán mã dùng một lần"
+        alert.accessoryView = code
+        alert.window.initialFirstResponder = code
+        alert.addButton(withTitle: "Ghép")
+        alert.addButton(withTitle: "Hủy")
+        if alert.runModal() == .alertFirstButtonReturn {
+            link.pair(code.stringValue.trimmingCharacters(in: .whitespacesAndNewlines))
         }
     }
 
     private func makeWindow() {
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 620, height: 560), styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 620, height: 608), styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
         window.title = "HomeSentinel Guard"
         window.appearance = NSAppearance(named: .darkAqua)
         window.center()
-        let canvas = NSView(frame: NSRect(x: 0, y: 0, width: 620, height: 560))
+        let canvas = NSView(frame: NSRect(x: 0, y: 0, width: 620, height: 608))
         canvas.wantsLayer = true
         canvas.layer?.backgroundColor = NSColor(srgbRed: 0.055, green: 0.08, blue: 0.13, alpha: 1).cgColor
         window.contentView = canvas
@@ -217,24 +308,45 @@ final class HomeSentinelGuard: NSObject, NSApplicationDelegate, NSWindowDelegate
         let muted = NSColor(srgbRed: 0.64, green: 0.71, blue: 0.79, alpha: 1)
         let accent = NSColor(srgbRed: 0.36, green: 0.82, blue: 0.9, alpha: 1)
         if let iconURL = Bundle.main.url(forResource: "HomeSentinel", withExtension: "icns"), let icon = NSImage(contentsOf: iconURL) {
-            let logo = NSImageView(frame: NSRect(x: 526, y: 454, width: 60, height: 60))
+            let logo = NSImageView(frame: NSRect(x: 526, y: 502, width: 60, height: 60))
             logo.image = icon
             logo.imageScaling = .scaleProportionallyUpOrDown
             canvas.addSubview(logo)
         }
-        label("HOMESENTINEL  /  MAC GUARD", frame: NSRect(x: 32, y: 508, width: 500, height: 18), size: 11, weight: .bold, color: accent)
+        label("HOMESENTINEL  /  MAC GUARD", frame: NSRect(x: 32, y: 556, width: 500, height: 18), size: 11, weight: .bold, color: accent)
+        let soundButton = NSButton(title: "Thử còi", target: self, action: #selector(testSound))
+        soundButton.frame = NSRect(x: 248, y: 547, width: 82, height: 29)
+        soundButton.bezelStyle = .rounded
+        canvas.addSubview(soundButton)
         let testButton = NSButton(title: "Gửi thử", target: self, action: #selector(testMail))
-        testButton.frame = NSRect(x: 336, y: 499, width: 78, height: 29)
+        testButton.frame = NSRect(x: 336, y: 547, width: 78, height: 29)
         testButton.isBordered = false
         testButton.attributedTitle = NSAttributedString(string: "Gửi thử", attributes: [.foregroundColor: accent, .font: NSFont.systemFont(ofSize: 12, weight: .semibold)])
         canvas.addSubview(testButton)
         let mailButton = NSButton(title: "Cài Gmail", target: self, action: #selector(configureMail))
-        mailButton.frame = NSRect(x: 420, y: 499, width: 99, height: 29)
+        mailButton.frame = NSRect(x: 420, y: 547, width: 99, height: 29)
         mailButton.isBordered = false
         mailButton.attributedTitle = NSAttributedString(string: "Cài Gmail", attributes: [.foregroundColor: accent, .font: NSFont.systemFont(ofSize: 12, weight: .semibold)])
         canvas.addSubview(mailButton)
-        label("Canh phòng tại nhà", frame: NSRect(x: 32, y: 459, width: 556, height: 40), size: 30, weight: .bold)
-        label("Webcam theo dõi khi màn hình Mac đã khóa.", frame: NSRect(x: 32, y: 430, width: 556, height: 22), size: 14, color: muted)
+        label("Canh phòng tại nhà", frame: NSRect(x: 32, y: 507, width: 556, height: 40), size: 30, weight: .bold)
+        label("Giữ nắp mở và cắm sạc. Webcam và còi hoạt động cả khi mất mạng.", frame: NSRect(x: 32, y: 478, width: 556, height: 22), size: 14, color: muted)
+
+        saveOption = NSButton(checkboxWithTitle: "Lưu ảnh 24 giờ", target: self, action: #selector(optionsChanged))
+        saveOption.state = UserDefaults.standard.bool(forKey: "localPhotos") ? .on : .off
+        saveOption.toolTip = "Mã hóa tối đa 20 ảnh sự kiện trên Mac"
+        mailOption = NSButton(checkboxWithTitle: "Gửi Gmail", target: self, action: #selector(optionsChanged))
+        let mailEnabled = UserDefaults.standard.object(forKey: "sendMail") as? Bool ?? GuardMailStore.ready()
+        mailOption.state = mailEnabled ? .on : .off
+        photosButton = NSButton(title: "Xem ảnh", target: self, action: #selector(showAlbum))
+        linkButton = NSButton(title: "Ghép Wi-Fi", target: self, action: #selector(pairLaptop))
+        link.status = { [weak self] text in
+            self?.linkButton.title = text
+            self?.linkButton.toolTip = self?.link.paired == true ? "Bấm để ngắt ghép trên Mac" : "Ghép máy chủ tại nhà"
+        }
+        for (button, x, width) in [(saveOption!,32,142),(mailOption!,180,114),(photosButton!,300,114),(linkButton!,420,168)] {
+            button.frame = NSRect(x: x, y: 429, width: width, height: 32)
+            canvas.addSubview(button)
+        }
 
         statusCard = NSView(frame: NSRect(x: 32, y: 306, width: 556, height: 103))
         statusCard.wantsLayer = true
@@ -348,12 +460,14 @@ final class HomeSentinelGuard: NSObject, NSApplicationDelegate, NSWindowDelegate
         let alarming = alarmTimer != nil
         let showStop = armed || alarming
         previewButton.isEnabled = !armed && !starting && !scheduleEnabled && !schedulePending && !alarming
+        for button in [saveOption, mailOption, photosButton, linkButton] { button?.isEnabled = previewButton.isEnabled }
         startButton.isHidden = showStop
         stopButton.isHidden = !showStop
         stopButton.frame = NSRect(x: 32, y: 47, width: alarming ? 378 : 556, height: 51)
         silenceButton.isHidden = !alarming
-        statusDetailLabel.stringValue = alarming ? "Còi đang kêu. Dừng để tắt camera và còi." : armed ? "Webcam vẫn theo dõi sau khi màn hình khóa." : starting ? "Đang kiểm tra kết nối và mở webcam…" : scheduleEnabled ? "Lịch đang bật; Mac sẽ tự khóa khi đến giờ bắt đầu." : "Sẵn sàng. Bật để mở webcam và khóa màn hình."
-        if mailStatus.failure != nil { statusDetailLabel.stringValue = "Gửi email thất bại. Kiểm tra mạng và Cài Gmail." }
+        statusDetailLabel.stringValue = alarming ? "Còi đang kêu. Dừng để tắt camera và còi." : armed ? "Webcam vẫn theo dõi sau khi màn hình khóa." : starting ? "Đang mở webcam…" : scheduleEnabled ? "Lịch đang bật; Mac sẽ tự khóa khi đến giờ bắt đầu." : "Sẵn sàng. Bật để mở webcam và khóa màn hình."
+        if mailOption.state == .on && mailStatus.failure != nil { statusDetailLabel.stringValue = "Gửi email thất bại. Kiểm tra mạng và Cài Gmail." }
+        if archiveFailure { statusDetailLabel.stringValue = "Có lỗi lưu hoặc dọn ảnh trên Mac. Kiểm tra ổ đĩa." }
         statusIcon.image = NSImage(systemSymbolName: alarming ? "exclamationmark.shield.fill" : armed ? "checkmark.shield.fill" : "shield.fill", accessibilityDescription: "Trạng thái canh phòng")
         statusIcon.contentTintColor = alarming ? .systemOrange : armed ? .systemGreen : NSColor(srgbRed: 0.36, green: 0.82, blue: 0.9, alpha: 1)
         statusCard.layer?.borderColor = (alarming ? NSColor.systemOrange : armed ? NSColor.systemGreen : NSColor(srgbRed: 0.22, green: 0.35, blue: 0.43, alpha: 1)).withAlphaComponent(0.45).cgColor
@@ -395,8 +509,7 @@ final class HomeSentinelGuard: NSObject, NSApplicationDelegate, NSWindowDelegate
         guard !schedulePending else { return }
         let start = minutes(startTimePicker.dateValue), end = minutes(endTimePicker.dateValue)
         guard start != end else { scheduleNoteLabel.stringValue = "Giờ bắt đầu và kết thúc phải khác nhau."; return }
-        guard GuardMailStore.ready() || editMailSettings() else { scheduleNoteLabel.stringValue = "Cần cấu hình Gmail trước khi bật lịch."; return }
-        do { try GuardMailStore.verifyPassword() }
+        do { try prepareAlerts() }
         catch { scheduleNoteLabel.stringValue = error.localizedDescription; return }
         schedulePending = true
         scheduleNoteLabel.stringValue = "Đang kiểm tra quyền webcam…"
@@ -698,6 +811,14 @@ final class HomeSentinelGuard: NSObject, NSApplicationDelegate, NSWindowDelegate
         return false
     }
 
+    private var testTone: NSSound?
+    @objc private func testSound() {
+        guard alarmTimer == nil else { return }
+        testTone?.stop()
+        testTone = NSSound(contentsOfFile: "/System/Library/Sounds/Sosumi.aiff", byReference: true)
+        if testTone?.play() != true { NSSound.beep() }
+    }
+
     @objc private func testMail() {
         stateLock.lock(); let active = isArmed || isStarting; stateLock.unlock()
         guard !active else { setState("Dừng canh phòng trước khi gửi email thử."); return }
@@ -737,11 +858,12 @@ final class HomeSentinelGuard: NSObject, NSApplicationDelegate, NSWindowDelegate
 
     private func beginGuard(scheduled: Bool) {
         closePreview()
-        if !GuardMailStore.ready() {
-            guard editMailSettings() else { failStart(GuardError("Cần cấu hình Gmail trước khi canh phòng."), scheduled: scheduled); return }
+        stateLock.lock(); let active = isArmed || isStarting; stateLock.unlock()
+        guard !active else { return }
+        if !scheduled {
+            do { try prepareAlerts() }
+            catch { failStart(error, scheduled: false); return }
         }
-        do { try GuardMailStore.verifyPassword() }
-        catch { failStart(error, scheduled: scheduled); return }
         stateLock.lock()
         let busy = isStarting || isArmed
         if !busy { isStarting = true; lockQueued = false; captureStartedAt = .distantFuture; lastFrameAt = .distantPast; lastSampleAt = .distantPast; previousGray = nil; lastJPEG = nil; lastZoneAlert = .distantPast; personAlerted = false; lastPersonPhotoAt = .distantPast; lastPersonSeenAt = .distantPast; lastPersonMovementAt = .distantPast }
@@ -875,7 +997,10 @@ final class HomeSentinelGuard: NSObject, NSApplicationDelegate, NSWindowDelegate
             if first { self.startAlarm(reason: "person") }
             self.sendAlert(reason: "person", photo: jpeg)
         } }
-        else if shouldSendZone { DispatchQueue.main.async { self.sendAlert(reason: "window_motion", photo: jpeg) } }
+        else if shouldSendZone { DispatchQueue.main.async {
+            self.stateLock.lock(); let active = self.activeOutput === output && self.isArmed; self.stateLock.unlock()
+            if active { self.sendAlert(reason: "window_motion", photo: jpeg) }
+        } }
     }
 
     private func lockMac() {
@@ -914,6 +1039,17 @@ final class HomeSentinelGuard: NSObject, NSApplicationDelegate, NSWindowDelegate
             stopCapture(keepAwakeForSchedule: true)
             sendAlert(reason: "camera_lost", photo: photo)
         }
+        if armed && Date().timeIntervalSince(lastFrame) <= 5 {
+            let version = stateVersion
+            link.poll {
+                guard self.stateVersion == version, Date().timeIntervalSince(self.lastRemoteShot) >= 30 else { return }
+                self.stateLock.lock(); let frame = self.isArmed ? self.lastJPEG : nil; self.stateLock.unlock()
+                guard let frame else { return }
+                self.lastRemoteShot = Date()
+                self.savePhoto(frame, reason: "pulse")
+                if self.alarmTimer == nil { self.setState("Điện thoại báo hoạt động gần đây") }
+            }
+        }
         writeDiagnostics()
     }
 
@@ -923,6 +1059,13 @@ final class HomeSentinelGuard: NSObject, NSApplicationDelegate, NSWindowDelegate
         mailSequence += 1
         let sequence = mailSequence
         if reason == "camera_lost" { startAlarm(reason: "camera_lost") }
+        savePhoto(photo, reason: reason)
+        if reason == "person" { link.report("person_seen") }
+        if reason == "camera_lost" { link.report("camera_lost") }
+        guard mailOption.state == .on else {
+            setState(reason == "person" ? "Phát hiện người" : reason == "camera_lost" ? "Mất kết nối webcam" : "Có chuyển động trong vùng")
+            return
+        }
         if mailStatus.failure == nil { setState(reason == "person" ? "Phát hiện người; đang gửi email…" : reason == "window_motion" ? "Cửa sổ có chuyển động; đang gửi email…" : "Camera ngắt; đang gửi email…") }
         DispatchQueue.global(qos: .utility).async {
             let errorMessage: String?

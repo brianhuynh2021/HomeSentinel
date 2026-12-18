@@ -12,9 +12,12 @@ cat > "$staging/ĐỌC TRƯỚC KHI DÙNG.txt" <<'TEXT'
 HomeSentinel Guard cho Mac
 
 Kéo HomeSentinel Guard.app vào Applications, rồi mở ứng dụng.
-Trong ứng dụng, chọn Cài Gmail: nhập Gmail gửi, 1–5 email nhận và App Password.
+Giữ nắp mở và cắm nguồn. Đặt macOS yêu cầu mật khẩu ngay khi màn hình tắt.
+Chọn Thử còi và Xem camera trước khi bật canh. Không cần Gmail để canh tại chỗ.
+Lưu ảnh 24 giờ giữ tối đa 20 ảnh mã hóa trên Mac. Dừng canh để xem hoặc xóa.
+Để nhận email, chọn Cài Gmail, nhập Gmail gửi, 1–5 email nhận và App Password rồi bật Gửi Gmail.
 App Password được lưu trong Keychain của Mac. Không cần mở web hoặc Docker.
-Chọn Gửi email thử để kiểm tra cấu hình trước khi bật canh phòng.
+Chọn Gửi thử để kiểm tra cấu hình trước khi bật canh phòng.
 
 Ứng dụng này được tạo cục bộ, chưa ký Developer ID hoặc công chứng bởi Apple.
 TEXT

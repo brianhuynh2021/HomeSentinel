@@ -13,6 +13,8 @@ import android.os.SystemClock;
 import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.AdapterView;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -34,8 +36,8 @@ import java.util.concurrent.Executors;
 public final class MainActivity extends ComponentActivity {
     private final Handler main=new Handler(Looper.getMainLooper());
     private final ExecutorService io=Executors.newSingleThreadExecutor();
-    private Secrets secrets;private TextView connection,live,result;private Button scan,start,stop,test,forget;
-    private Spinner light;private EditText from,to;private static volatile boolean pairing;
+    private Secrets secrets;private TextView connection,live,result;private Button scan,start,stop,test,forget,tryLight;
+    private Spinner light,power;private Button check;private CheckBox linked;private EditText from,to;private static volatile boolean pairing;
     private final ActivityResultLauncher<ScanOptions> scanner=registerForActivityResult(new ScanContract(),result->{if(result.getContents()!=null)confirmPairing(result.getContents());});
     private final ActivityResultLauncher<String[]> permissions=registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(),grants->{
         if(ContextCompat.checkSelfPermission(this,Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED)arm();
@@ -52,17 +54,49 @@ public final class MainActivity extends ComponentActivity {
         forget=button(page,"Xóa ghép nối trên điện thoại",v->new AlertDialog.Builder(this).setTitle("Xóa ghép nối?").setMessage("Ảnh chờ gửi sẽ bị xóa trên điện thoại này. Bạn vẫn có thể thu hồi token từ trang HomeSentinel.").setNegativeButton("Hủy",null).setPositiveButton("Xóa",(d,w)->{
             if(GuardService.running||pairing)return;pairing=true;io.execute(()->{try(PhotoQueue queue=new PhotoQueue(this)){queue.clear();secrets.clear();main.post(()->showResult("Đã xóa ghép nối và ảnh chờ trên máy."));}catch(Exception e){main.post(()->showResult("Không xóa được ghép nối. Hãy thử lại."));}finally{main.post(()->pairing=false);}});
         }).show());
-        text(page,"Đèn flash",18);light=new Spinner(this);light.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Tắt","Bật khi canh phòng","Theo lịch chiếu sáng"}));page.addView(light);
+        live=text(page,"",17);result=text(page,"",15);
+        live.setTextColor(Color.rgb(26,66,118));
+        text(page,"Khi nào mở camera?",18);
+        power=new Spinner(this);
+        power.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,
+            new String[]{"Chỉ khi có tín hiệu","Cân bằng","Liên tục"}));
+        power.setSelection(GuardService.selected.ordinal());
+        page.addView(power);
+        TextView hint=text(page,"",14);
+        power.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+            public void onNothingSelected(AdapterView<?> parent){}
+            public void onItemSelected(AdapterView<?> parent,View view,int position,long id){
+                hint.setText(switch(position){
+                    case 0 -> "Mở 15 giây khi máy rung hai lần, ánh sáng tăng hoặc có tín hiệu liên kết. Có thể bỏ sót người đi qua trong im lặng.";
+                    case 1 -> "Mở theo tín hiệu và kiểm tra 10 giây sau mỗi phút nghỉ. Khi pin yếu, nghỉ 2 phút. Có thể bỏ sót trong lúc nghỉ.";
+                    default -> "Luôn mở camera khi canh. Nên dùng khi có nguồn điện.";
+                });
+            }
+        });
+        linked=new CheckBox(this);
+        linked.setText(R.string.linked_wake);
+        linked.setChecked(GuardService.linkedMode);
+        page.addView(linked);
+        text(page,"Đặt máy cố định trước khi bật. Máy có thể báo khi bị nghiêng hoặc hình tối đen kéo dài. Thử cảm biến trước khi khóa máy. Android có thể trì hoãn tín hiệu khi ngủ sâu. Chế độ liên kết dùng thêm pin.",14);
+        text(page,"Đèn flash",18);light=new Spinner(this);light.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Tắt","Bật khi canh phòng","Theo lịch chiếu sáng","Canh đêm tự động"}));page.addView(light);
+        if(GuardService.running&&GuardService.nightMode)light.setSelection(3);
         LinearLayout hours=new LinearLayout(this);hours.setOrientation(LinearLayout.HORIZONTAL);page.addView(hours);
         from=new EditText(this);from.setHint("Từ HH:mm");from.setText(R.string.light_start);from.setSingleLine(true);hours.addView(from,new LinearLayout.LayoutParams(0,-2,1));
         to=new EditText(this);to.setHint("Đến HH:mm");to.setText(R.string.light_end);to.setSingleLine(true);hours.addView(to,new LinearLayout.LayoutParams(0,-2,1));
-        text(page,"Lịch này chỉ bật/tắt đèn khi bạn đã bật canh phòng. Camera không tự khởi động từ nền.",14);
+        light.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+            public void onNothingSelected(AdapterView<?> parent){}
+            public void onItemSelected(AdapterView<?> parent,View view,int position,long id){
+                hours.setVisibility(position==2?View.VISIBLE:View.GONE);
+            }
+        });
+        text(page,"Đèn chỉ hoạt động khi camera mở. Canh đêm bật đèn 5 giây khi trời tối và có chuyển động hoặc tín hiệu cùng khu vực. Đèn nghỉ ít nhất 25 giây giữa hai lần. Trong bóng tối hoàn toàn, cần cảm biến khác hoặc đèn cảm ứng.",14);
         start=button(page,"Bật canh phòng",v->{
             if(Build.VERSION.SDK_INT>=33)permissions.launch(new String[]{Manifest.permission.CAMERA,Manifest.permission.POST_NOTIFICATIONS});else permissions.launch(new String[]{Manifest.permission.CAMERA});
         });
+        check=button(page,"Kiểm tra ngay",v->startService(new Intent(this,GuardService.class).setAction(GuardService.CHECK)));
         stop=button(page,"Dừng canh phòng",v->startService(new Intent(this,GuardService.class).setAction(GuardService.STOP)));
+        tryLight=button(page,"Thử đèn 5 giây khi canh đêm",v->startService(new Intent(this,GuardService.class).setAction(GuardService.TRY_LIGHT)));
         test=button(page,"Gửi ảnh thử từ camera",v->startService(new Intent(this,GuardService.class).setAction(GuardService.TEST)));
-        live=text(page,"",17);result=text(page,"",15);
         text(page,"Khi canh phòng đã bật, app dùng camera sau và AI ngay trên máy. Bạn có thể khóa màn hình; cần kiểm tra hoạt động trên điện thoại này trước khi dùng qua đêm. Giữ máy thoáng khi cắm sạc.",14);
         text(page,"Ảnh chỉ gửi về máy chủ đã ghép nối để gửi email. Tối đa 20 ảnh chờ được mã hóa trên máy, không gửi khi quá 24 giờ và được dọn khi app/hệ thống chạy tác vụ dọn. Không có xem video từ xa hoặc ghi hình liên tục.",14);
     }
@@ -71,8 +105,8 @@ public final class MainActivity extends ComponentActivity {
         if(!secrets.paired()){showResult("Hãy quét QR ghép nối trước.");return;}
         try{
             int startMinute=minute(from.getText().toString()),endMinute=minute(to.getText().toString());
-            String mode=new String[]{"off","on","schedule"}[light.getSelectedItemPosition()];
-            Intent intent=new Intent(this,GuardService.class).putExtra("torchMode",mode).putExtra("torchStart",startMinute).putExtra("torchEnd",endMinute);
+            String mode=new String[]{"off","on","schedule","night"}[light.getSelectedItemPosition()];
+            Intent intent=new Intent(this,GuardService.class).putExtra("power",power.getSelectedItemPosition()).putExtra("linked",linked.isChecked()).putExtra("torchMode",mode).putExtra("torchStart",startMinute).putExtra("torchEnd",endMinute);
             ContextCompat.startForegroundService(this,intent);
         }catch(Exception e){showResult("Không bật được canh phòng. Kiểm tra quyền camera và giờ HH:mm.");}
     }
@@ -110,8 +144,14 @@ public final class MainActivity extends ComponentActivity {
         connection.setText(secrets.paired()?"Máy chủ: "+secrets.server()+"\nKhu vực: "+secrets.camera():"Chưa ghép nối với HomeSentinel.");
         String frame=GuardService.lastFrame>0?getString(R.string.last_frame,Math.max(0,(SystemClock.elapsedRealtime()-GuardService.lastFrame)/1000)):"";
         live.setText(getString(R.string.live_status,GuardService.status,GuardService.torch?"bật":"tắt",frame,GuardService.network));
+        if(GuardService.running&&!GuardService.lastWarning.isEmpty())live.append("\n"+GuardService.lastWarning);
+        if(GuardService.waiting)live.append("\n"+GuardService.sources);
+        if(GuardService.running)live.append("\n"+GuardService.batteryInfo);
+        check.setVisibility(GuardService.waiting?View.VISIBLE:View.GONE);
+        power.setEnabled(!GuardService.running);
+        linked.setEnabled(!GuardService.running);
         scan.setEnabled(!GuardService.running&&!pairing);forget.setEnabled(secrets.paired()&&!GuardService.running&&!pairing);
-        start.setEnabled(secrets.paired()&&!GuardService.running&&!pairing);stop.setEnabled(GuardService.running);test.setEnabled(GuardService.watching);
+        start.setEnabled(secrets.paired()&&!GuardService.running&&!pairing);stop.setEnabled(GuardService.running);test.setEnabled(GuardService.watching);tryLight.setEnabled(GuardService.watching&&GuardService.nightMode);
         light.setEnabled(!GuardService.running);from.setEnabled(!GuardService.running);to.setEnabled(!GuardService.running);
         main.postDelayed(this,1000);
     }};

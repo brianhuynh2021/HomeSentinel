@@ -20,9 +20,14 @@
       $('#android-pair').disabled = currentRole !== 'owner' || pairingBusy;
       $('#android-revoke').disabled = currentRole !== 'owner' || pairingBusy;
       $('#android-device-status').textContent = devices.length ? devices.map(device => {
-        const state = device.online ? 'Đang canh · có khung hình mới' : device.state === 'watching' ? 'Mất trạng thái hoặc khung hình mới' : ({stopped:'Đã dừng',error:'Camera gặp lỗi',unreported:'Chưa nhận trạng thái từ app'})[device.state] || 'Chưa xác định';
+        const state = device.state === 'waiting'
+          ? (device.online ? 'Đang chờ tín hiệu · Camera đã tắt' : 'Mất kết nối khi chờ')
+          : device.online ? 'Đang canh · có khung hình mới' : device.state === 'watching' ? 'Mất trạng thái hoặc khung hình mới' : ({stopped:'Đã dừng',error:'Camera gặp lỗi',unreported:'Chưa nhận trạng thái từ app'})[device.state] || 'Chưa xác định';
         const seen = device.lastSeen ? ' · báo lúc ' + new Date(device.lastSeen).toLocaleTimeString('vi-VN') : '';
-        return `${names[device.cameraId] || device.cameraId}: ${state}${seen}${device.batteryPercent == null ? '' : ' · pin ' + device.batteryPercent + '%'} · đèn báo lần cuối ${device.torch ? 'bật' : 'tắt'}`;
+        const reserve = !device.online || device.reserveMinutes == null ? ''
+          : device.batteryPercent <= 20 ? ' · Pin yếu, cần sạc'
+          : ' · khoảng ' + device.reserveMinutes + ' phút tới 20%';
+        return `${names[device.cameraId] || device.cameraId}: ${state}${seen}${device.batteryPercent == null ? '' : ' · pin ' + device.batteryPercent + '%'}${reserve} · đèn báo lần cuối ${device.torch ? 'bật' : 'tắt'}`;
       }).join('\n') : 'Chưa có điện thoại được ghép nối.';
       $('#android-device-status').style.whiteSpace = 'pre-line';
     } catch (error) { if (panel.open && sequence === statusSequence) $('#android-device-status').textContent = 'Không tải được trạng thái mới: ' + error.message; }

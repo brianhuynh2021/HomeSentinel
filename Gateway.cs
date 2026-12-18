@@ -142,8 +142,18 @@ static class GatewayProxy {
  public static void MapGatewayProxy(this WebApplication app){
   app.MapGet("/api/gateway/status",(HttpContext ctx,IHttpClientFactory clients)=>Forward(clients,HttpMethod.Get,"status?tenantId="+Uri.EscapeDataString(ctx.User.FindFirst("tenant_id")!.Value),null));
   app.MapGet("/api/gateway/events/{id}",(string id,HttpContext ctx,IHttpClientFactory clients)=>Forward(clients,HttpMethod.Get,"events/"+Uri.EscapeDataString(id)+"?tenantId="+Uri.EscapeDataString(ctx.User.FindFirst("tenant_id")!.Value),null));
-  app.MapPost("/api/gateway/events",(HomeEvent input,HttpContext ctx,IHttpClientFactory clients)=>IdentityEndpoints.CanWrite(ctx.User)?Forward(clients,HttpMethod.Post,"events",input with {TenantId=ctx.User.FindFirst("tenant_id")!.Value}):Task.FromResult<IResult>(Results.StatusCode(403)));
+  app.MapPost("/api/gateway/events",async (HomeEvent input,HttpContext ctx,IHttpClientFactory clients,EarlyWarnings live)=>{
+   if(!IdentityEndpoints.CanWrite(ctx.User))return Results.StatusCode(403);
+   var tenant=ctx.User.FindFirst("tenant_id")!.Value;
+   var e=input with {TenantId=tenant};
+   var camera=ctx.Request.Query["live"]=="1" && e.Type is "person_lingering" or "motion_detected";
+   if(camera)e=e with {OccurredAt=DateTimeOffset.UtcNow};
+   var result=await Forward(clients,HttpMethod.Post,"events",e);
+   if(camera&&result is IStatusCodeHttpResult {StatusCode:202})
+    await live.Accepted(new(tenant,e.CameraId),e.Type);
+   return result;
+  });
   app.MapPut("/api/gateway/connection",(GatewayControl input,HttpContext ctx,IHttpClientFactory clients)=>IdentityEndpoints.IsOwner(ctx.User)?Forward(clients,HttpMethod.Put,"connection?tenantId="+Uri.EscapeDataString(ctx.User.FindFirst("tenant_id")!.Value),input):Task.FromResult<IResult>(Results.StatusCode(403)));
  }
- static async Task<IResult> Forward(IHttpClientFactory clients,HttpMethod method,string path,object? body){try{using var request=new HttpRequestMessage(method,path);if(body is not null)request.Content=JsonContent.Create(body);using var response=await clients.CreateClient("gateway").SendAsync(request);return Results.Content(await response.Content.ReadAsStringAsync(),"application/json",statusCode:(int)response.StatusCode);}catch(HttpRequestException){return Results.Json(new {message="Không kết nối được gateway cục bộ."},statusCode:503);}catch(TaskCanceledException){return Results.Json(new {message="Gateway không phản hồi."},statusCode:503);}}
+ internal static async Task<IResult> Forward(IHttpClientFactory clients,HttpMethod method,string path,object? body){try{using var request=new HttpRequestMessage(method,path);if(body is not null)request.Content=JsonContent.Create(body);using var response=await clients.CreateClient("gateway").SendAsync(request);return Results.Content(await response.Content.ReadAsStringAsync(),"application/json",statusCode:(int)response.StatusCode);}catch(HttpRequestException){return Results.Json(new {message="Không kết nối được gateway cục bộ."},statusCode:503);}catch(TaskCanceledException){return Results.Json(new {message="Gateway không phản hồi."},statusCode:503);}}
 }

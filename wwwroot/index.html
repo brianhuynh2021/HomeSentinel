@@ -1,73 +1,723 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101d36"><meta name="description" content="Theo dõi sự kiện camera tại nhà"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icons/icon.svg?v=2" type="image/svg+xml"><link rel="stylesheet" href="/style.css?v=26"><title>HomeSentinel — An ninh tại nhà</title></head><body>
-<div class="app"><aside class="sidebar"><div class="brand"><span class="brand-icon"><img src="/icons/icon.svg?v=2" alt=""></span><div>homesentinel<small>AN NINH TẠI NHÀ</small></div></div><div class="workspace"><span class="workspace-icon">✳</span><div><strong>Nhà của tôi</strong><small>Nhà và camera</small></div><span class="chevrons">⌄</span></div><div class="side-label">TRANG CHÍNH</div><nav><button class="nav active" data-view="home"><span>⌂</span> An ninh tại nhà <i id="home-alert-count">—</i></button></nav><div class="side-bottom"><div class="help-icon">✳</div><strong>Giám sát khu vực tại nhà.</strong><p>Theo dõi chuyển động và kiểm tra cảnh báo.</p><span>BẢN THỬ NGHIỆM <b>●</b></span></div><div class="profile"><span>HM</span><div><strong id="account-name">HomeSentinel</strong><small id="account-role">Đăng nhập khi sử dụng</small></div><b>···</b></div></aside>
-<main><header class="topbar"><div class="breadcrumbs">Nhà của tôi <span>/</span> <strong id="breadcrumb">An ninh tại nhà</strong></div><div class="top-actions"><div class="guard-shortcut" id="guard-shortcut" data-state="off" aria-label="Điều khiển canh phòng" hidden><span class="guard-shortcut-dot" aria-hidden="true"></span><span id="guard-shortcut-label">Chưa bật</span><button id="guard-shortcut-action" type="button">Bật canh phòng</button></div><button class="install-button" id="install-app" hidden>Cài ứng dụng</button><span class="top-date" id="today"></span><button class="account-button" id="account-action" type="button">Đăng nhập</button></div></header>
-<div class="content"><div id="connection-status" class="connection-status" role="status" hidden></div><div class="page-heading"><div><div class="eyebrow"><span></span> HOMESENTINEL</div><h1 id="page-title">Canh phòng tại nhà</h1><p id="page-subtitle">Bật camera trên thiết bị này để nhận ảnh qua email khi có chuyển động.</p></div></div>
-<section id="view-home" class="view">
-<section class="card guard-camera" id="guard-panel" aria-labelledby="guard-title">
-  <div class="guard-hero-head">
-    <div><div class="card-kicker"><span class="green-dot"></span> CAMERA TRÊN THIẾT BỊ NÀY</div><h2 id="guard-title">Canh phòng bằng camera</h2><p>Chọn khu vực, bật camera và giữ trang này mở. Khi phát hiện người, ảnh sẽ được gửi đến email nhận cảnh báo; nếu người đó tiếp tục di chuyển, camera gửi thêm ảnh.</p></div>
-    <span class="guard-state-badge" id="guard-state-badge" data-state="off">Chưa bật</span>
-  </div>
-  <div class="guard-main-grid">
-    <div class="guard-console">
-      <div class="guard-current"><span>TRẠNG THÁI CANH PHÒNG</span><p id="guard-status" class="phone-status" role="status">Đang tải cấu hình…</p></div>
-      <div class="guard-control-row"><label for="guard-zone">Khu vực quan sát</label><select id="guard-zone"><option value="front">Sân trước</option><option value="gate">Cổng và trước nhà</option><option value="back">Sau nhà</option></select></div>
-      <div class="guard-actions"><button class="guard-primary-action" id="guard-arm" type="button">Bật canh phòng</button><button class="guard-stop-action" id="guard-disarm" type="button" hidden>Dừng canh phòng</button><button class="guard-silence-action" id="guard-silence" type="button" hidden>Tắt còi</button></div>
-      <details class="guard-extra" id="guard-extra"><summary>Hẹn giờ hoặc dùng app Mac</summary>
-      <div class="guard-schedule" id="guard-schedule" data-enabled="false"><div class="guard-schedule-heading"><div><strong>Hẹn giờ canh phòng</strong><small>Theo giờ trên máy này</small></div><span id="guard-schedule-state">Chưa bật lịch</span></div><div class="guard-schedule-controls"><label for="guard-schedule-start">Từ<input id="guard-schedule-start" type="time" value="23:00"></label><span aria-hidden="true">→</span><label for="guard-schedule-end">Đến<input id="guard-schedule-end" type="time" value="05:00"></label><button id="guard-schedule-enable" type="button">Bật lịch</button><button id="guard-schedule-disable" type="button" hidden>Tắt lịch</button></div><p id="guard-schedule-status" role="status">Lịch chỉ chạy khi tab mở; camera cần được cấp quyền.</p></div>
-      <div class="guard-mac-path"><span class="guard-mac-icon" aria-hidden="true">⌘</span><div><strong>Muốn khóa Mac mà vẫn canh phòng?</strong><p>Mở HomeSentinel Guard trên Dock, rồi bấm “Bật và khóa Mac”.</p></div></div>
-      </details>
-    </div>
-    <div class="guard-visual"><div class="guard-visual-head"><span>XEM TRƯỚC CAMERA</span><span id="guard-preview-state">Chưa bật</span></div><div class="phone-preview guard-preview"><video id="guard-video" autoplay muted playsinline hidden></video><div id="guard-placeholder"><span aria-hidden="true">⌁</span><strong>Camera chưa bật</strong><small>Hình ảnh chỉ hiển thị sau khi bạn bật canh phòng.</small></div></div></div>
-  </div>
-  <details class="guard-config" id="guard-config"><summary><span>Email nhận ảnh cảnh báo</span><span id="guard-email-summary">Đang tải…</span><span aria-hidden="true">⌄</span></summary><form id="guard-settings-form" class="guard-settings"><label for="guard-email">Email nhận cảnh báo (tối đa 5)</label><div><textarea id="guard-email" rows="2" maxlength="1300" placeholder="email1@gmail.com, email2@gmail.com" required></textarea><button class="row-button" type="submit">Lưu email</button></div><small class="guard-email-help">Ngăn cách bằng dấu phẩy, dấu chấm phẩy hoặc xuống dòng. Người nhận được ẩn với nhau.</small><button id="guard-test-siren" class="guard-test-siren" type="button">Thử còi một lần</button><p id="guard-settings-status" class="status-message" role="status"></p></form></details>
-  <details class="guard-config" id="android-guard-panel">
-    <summary><span>Điện thoại Android làm camera AI</span><span>Ghép nối và trạng thái</span></summary>
-    <div class="android-guard-setup">
-      <p>Cài HomeSentinel Guard trên điện thoại, rồi quét mã ghép nối. AI chạy trên máy; ảnh cảnh báo gửi qua máy chủ này. Bản Android đang thử nghiệm, cần kiểm tra trên điện thoại thật.</p>
-      <label for="android-server">Địa chỉ HTTPS điện thoại truy cập được</label>
-      <input id="android-server" type="url" placeholder="https://192.168.1.10:8443" autocomplete="off">
-      <label for="android-zone">Khu vực cho điện thoại</label>
-      <select id="android-zone"><option value="front">Sân trước</option><option value="gate">Cổng và trước nhà</option><option value="back">Sau nhà</option></select>
-      <div class="guard-actions"><button id="android-pair" type="button">Tạo mã ghép nối 5 phút</button><button id="android-cancel-pair" type="button" hidden>Hủy mã</button><button id="android-revoke" type="button">Thu hồi điện thoại ở khu vực này</button></div>
-      <p id="android-pair-status" role="status">Chỉ chủ nhà được ghép nối hoặc thu hồi thiết bị. Ghép nối mới thay thế điện thoại cũ của cùng khu vực.</p>
-      <div id="android-pair-qr" aria-label="Mã QR ghép nối một lần" hidden></div>
-      <button id="android-refresh" type="button">Làm mới trạng thái điện thoại</button>
-      <p id="android-device-status" role="status">Chưa tải trạng thái.</p>
-      <p><small>“Đang canh” cần có khung hình và trạng thái mới. Ảnh email hiện chưa lưu vào nhật ký sự kiện; không có xem video từ xa. Cần cài APK, thiết lập HTTPS và kiểm tra email trước khi sử dụng.</small></p>
-    </div>
-  </details>
-  <p class="guard-note">Canh phòng trên web cần giữ tab này hiển thị. Chuyển tab hoặc camera ngắt sẽ kích hoạt cảnh báo. Nhận diện người có thể bỏ sót; hệ thống không nhận diện danh tính.</p>
-</section>
-<details class="demo-tools" id="demo-tools" open><summary><span><strong>Trình diễn luồng sự kiện</strong><small>Tạo sự kiện, theo dõi xử lý và kiểm tra cảnh báo</small></span><span aria-hidden="true">⌄</span></summary>
-<div class="demo-tools-content">
-<div class="demo-intro"><div><span class="demo-eyebrow">KHÁM PHÁ HỆ THỐNG</span><h2>Từ sự kiện đến cảnh báo</h2><p>Tạo một sự kiện mô phỏng, theo dõi từng bước xử lý và xem kết quả bên dưới.</p></div><div class="demo-flow" aria-label="Các bước trình diễn"><a href="#home-sim-form"><b>01</b> Tạo sự kiện</a><span aria-hidden="true">→</span><a href="#gateway-section"><b>02</b> Theo dõi xử lý</a><span aria-hidden="true">→</span><a href="#demo-results"><b>03</b> Xem kết quả</a></div><p class="demo-disclaimer">Dữ liệu ở phần này có thể được mô phỏng. Ảnh canh phòng được gửi qua email và không xuất hiện trong nhật ký này.</p></div>
-  <details class="phone-demo" id="phone-demo"><summary><span><strong>Chế độ ghi sự kiện demo</strong><small>Chỉ ghi nhật ký, không gửi ảnh hoặc email</small></span><span aria-hidden="true">⌄</span></summary><div class="phone-demo-body"><div><div class="card-kicker"><span class="green-dot"></span> CHẾ ĐỘ DEMO</div><h2>Chỉ ghi sự kiện vào nhật ký</h2><p>Dùng camera sau của điện thoại để thử luồng gateway. Chế độ này ghi sự kiện chuyển động, không chụp ảnh hoặc gửi email.</p></div><label for="phone-zone">Khu vực quan sát</label><select id="phone-zone"><option value="front">Sân trước</option><option value="gate">Cổng và trước nhà</option><option value="back">Sau nhà</option></select><div class="phone-preview"><video id="phone-video" autoplay muted playsinline hidden></video><div id="phone-placeholder">Camera chưa bật</div></div><div class="phone-schedule"><label for="phone-schedule-start">Tự bật từ</label> <input id="phone-schedule-start" type="time" value="23:00"> <label for="phone-schedule-end">đến</label> <input id="phone-schedule-end" type="time" value="05:00"> <button class="secondary" id="phone-schedule-enable" type="button">Bật lịch camera</button> <button class="row-button" id="phone-schedule-disable" type="button" hidden>Tắt lịch</button><p>Theo giờ trên thiết bị. Giữ trang này hiển thị và cho phép truy cập camera.</p></div><div class="phone-actions"><button class="secondary" id="phone-start" type="button">Bật camera demo</button><button class="row-button" id="phone-stop" type="button" hidden>Dừng camera</button></div><p id="phone-status" class="phone-status" role="status">Chỉ hoạt động khi trang hiển thị, thiết bị có mạng và được cấp quyền camera.</p></div>
-</details>
-<div class="demo-workflow"><form class="card home-card" id="home-sim-form"><div class="card-kicker"><span class="green-dot"></span> CAMERA SIMULATOR</div><h2>Tạo sự kiện thử</h2><p>Event được lưu trên gateway, rồi gửi qua Kafka khi có kết nối.</p><label for="home-camera">Camera / khu vực</label><select id="home-camera"><option value="front">Sân trước</option><option value="gate">Cổng và trước nhà</option><option value="back">Sau nhà</option></select><label for="home-type">Loại sự kiện</label><select id="home-type"><option value="person_near_vehicle">Người gần xe</option><option value="unknown_vehicle">Xe chưa nhận diện</option><option value="vehicle_departed">Xe rời khu vực</option><option value="vehicle_detected_synthetic">Phát hiện xe giả lập</option><option value="heartbeat">Heartbeat camera</option></select><div class="home-form-row"><div><label for="home-duration">Thời gian (giây)</label><input id="home-duration" type="number" min="0" max="3600" value="45" required></div><div><label for="home-time">Thời điểm thử</label><select id="home-time"><option value="now">Hiện tại</option><option value="night">01:00 giả lập</option></select></div></div><label for="home-plate">Biển số mẫu (không bắt buộc)</label><input id="home-plate" maxlength="30" placeholder="VD: DEMO-123"><button class="secondary home-submit" type="submit">Gửi sự kiện mô phỏng</button><div id="home-sim-message" class="status-message" role="status"></div><div id="event-journey" class="event-journey" hidden aria-live="polite"><div class="journey-heading"><strong>Hành trình sự kiện gần nhất</strong><span id="journey-state"></span></div><p id="journey-detail"></p><p id="journey-enrichment" hidden></p><button id="retry-enrichment" class="row-button" type="button" hidden>Thử xử lý lại</button><p id="retry-enrichment-message" class="status-message" role="status"></p><div class="journey-steps" aria-label="Trạng thái xử lý"><span id="journey-local">1 · Lưu tại gateway</span><span id="journey-broker">2 · Kafka nhận</span><span id="journey-worker">3 · Worker xử lý</span></div><small id="journey-id"></small></div></form>
-<div class="card gateway-card" id="gateway-section"><div class="gateway-heading"><div><div class="card-kicker"><span class="green-dot"></span> EVENT INGESTION · POSTGRESQL</div><h2>Kết nối và đồng bộ</h2><p>Event được lưu trên gateway trước khi gửi đến Kafka.</p></div><button class="secondary" id="gateway-toggle">Đang tải…</button></div><div class="gateway-metrics"><div><small>TRẠNG THÁI KAFKA</small><strong id="gateway-broker">Đang kiểm tra</strong></div><div><small>EVENT ĐANG CHỜ</small><strong id="gateway-pending">—</strong></div><div><small>ĐÃ GỬI TỚI KAFKA</small><strong id="gateway-published">—</strong></div><div><small>GỬI GẦN NHẤT</small><strong id="gateway-last">Chưa có</strong></div></div><p class="gateway-note" id="gateway-note">Event được lưu trong PostgreSQL trước khi gửi tới Kafka.</p></div></div>
-<div class="home-section-bar" id="demo-results"><div><h2>Dữ liệu thử nghiệm</h2><p>Sự kiện và cảnh báo từ bản demo</p></div><div class="home-intro-actions"><button class="secondary" id="home-notifications" type="button">Bật thông báo</button><button class="secondary" id="home-reload" type="button">Làm mới</button></div></div>
-<div id="home-freshness" class="home-freshness" role="status">Đang tải trạng thái camera…</div><div class="home-cameras" id="home-cameras"></div><div class="home-layout">
-<div><div class="card home-card"><div class="table-head"><div><div class="card-kicker"><span class="green-dot"></span> SỰ KIỆN CẦN CHÚ Ý</div><h2>Cảnh báo tại nhà</h2><p>Kiểm tra và ghi nhận kết quả của từng cảnh báo.</p></div></div><div id="home-alerts" aria-live="polite"></div><div id="home-alert-message" class="status-message" role="status"></div></div>
-<div class="card home-card"><div class="card-kicker"><span class="green-dot"></span> NHẬT KÝ CAMERA</div><h2>Hoạt động gần đây</h2><p>Nhật ký gồm sự kiện thử và chuyển động từ camera điện thoại; không lưu video.</p><div class="incident-filters"><label>Thời gian<select id="incident-period"><option value="">Tất cả thời gian</option><option value="24">24 giờ qua</option><option value="168">7 ngày qua</option></select></label><label>Camera<select id="incident-camera"><option value="">Tất cả camera</option><option value="front">Sân trước</option><option value="gate">Cổng</option><option value="back">Sau nhà</option></select></label><label>Loại sự kiện<select id="incident-type"><option value="">Tất cả sự kiện</option><option value="person_near_vehicle">Người gần xe</option><option value="unknown_vehicle">Xe chưa nhận diện</option><option value="vehicle_departed">Xe rời khu vực</option><option value="motion_detected">Chuyển động</option><option value="vehicle_detected_synthetic">Phát hiện xe giả lập</option></select></label></div><div id="home-events" aria-live="polite"></div><div id="incident-message" class="status-message" role="status"></div><button type="button" id="incident-more" class="secondary" hidden>Xem thêm</button></div></div>
-<div><form class="card home-card" id="home-rule-form"><fieldset id="home-rule-controls" disabled><div class="card-kicker"><span class="green-dot"></span> CÀI ĐẶT</div><h2>Quy tắc cảnh báo</h2><p>Giờ theo múi giờ Việt Nam. Giờ bắt đầu bằng giờ kết thúc nghĩa là cả ngày.</p><div class="home-switches"><label><input type="checkbox" id="rule-motion"> Chuyển động từ camera điện thoại</label><label><input type="checkbox" id="rule-person"> Người gần xe</label><label><input type="checkbox" id="rule-unknown"> Xe chưa nhận diện</label><label><input type="checkbox" id="rule-departure"> Xe rời khu vực</label><label><input type="checkbox" id="rule-offline"> Camera mất kết nối</label></div><div class="home-form-row"><div><label for="rule-start">Từ giờ</label><input id="rule-start" type="number" min="0" max="23" required></div><div><label for="rule-end">Đến giờ</label><input id="rule-end" type="number" min="0" max="23" required></div></div><label for="rule-seconds">Người ở gần xe tối thiểu (giây)</label><input id="rule-seconds" type="number" min="1" max="3600" required><button class="secondary home-submit" type="submit">Lưu quy tắc</button><div id="home-rule-message" class="status-message" role="status"></div></fieldset></form></div></div></div></details>
-</section>
-</div></main></div>
-<dialog id="login-dialog" aria-labelledby="login-title" aria-describedby="login-description">
-  <form id="login-form" class="login-form">
-    <div class="login-icon" aria-hidden="true">H<span>⌁</span></div>
-    <div class="login-kicker">HOMESENTINEL · DEMO</div>
-    <h2 id="login-title">Chào mừng trở lại</h2>
-    <p id="login-description">Đăng nhập để xem camera và sự kiện của nhà bạn.</p>
-    <label for="login-username">Tên đăng nhập</label>
-    <input id="login-username" name="username" autocomplete="username" required maxlength="64" autofocus>
-    <label for="login-password">Mật khẩu</label>
-    <input id="login-password" name="password" type="password" autocomplete="current-password" required maxlength="256">
-    <label for="login-tenant">Household ID <span>(không bắt buộc)</span></label>
-    <input id="login-tenant" name="tenant" autocomplete="off" placeholder="Để trống cho nhà mặc định">
-    <p id="login-error" class="login-error" role="alert" hidden></p>
-    <div class="login-actions"><button class="login-cancel" id="login-cancel" type="button">Để sau</button><button class="secondary" id="login-submit" type="submit">Đăng nhập</button></div>
-    <p class="login-note">Dữ liệu demo · phiên đăng nhập chỉ lưu trong tab này</p>
-  </form>
-</dialog>
-<script src="/vendor/person/tf.min.js" defer></script><script src="/vendor/person/coco-ssd.min.js" defer></script><script src="/app.js?v=26" defer></script><script src="/guard.js?v=9" defer></script><script src="/vendor/qrcode.js" defer></script><script src="/native-guard.js?v=1" defer></script></body></html>
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#162c57" />
+    <meta name="description" content="Theo dõi sự kiện camera tại nhà" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icons/icon.svg?v=2" type="image/svg+xml" />
+    <link rel="stylesheet" href="/style.css?v=33" />
+    <title>HomeSentinel — An ninh tại nhà</title>
+  </head>
+  <body class="guest" data-page="home">
+    <svg width="0" height="0" aria-hidden="true" style="position: absolute">
+      <symbol id="i-house" viewBox="0 0 24 24">
+        <path d="M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z" />
+      </symbol>
+      <symbol id="i-camera" viewBox="0 0 24 24">
+        <path d="M16 10l6-4v12l-6-4M4 5h10q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2Z" />
+      </symbol>
+      <symbol id="i-phone" viewBox="0 0 24 24">
+        <path d="M8 2h8q3 0 3 3v14q0 3-3 3H8q-3 0-3-3V5q0-3 3-3Zm3 17h2" />
+      </symbol>
+      <symbol id="i-bell" viewBox="0 0 24 24">
+        <path d="M18 9a6 6 0 1 0-12 0q0 5-3 8h18q-3-3-3-8M10 20a2.5 2.5 0 0 0 4 0M12 2v1" />
+      </symbol>
+      <symbol id="i-user" viewBox="0 0 24 24">
+        <path d="M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21a8 7 0 0 1 16 0" />
+      </symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24">
+        <path d="M7 10V7a5 5 0 0 1 10 0v3M6 10h12q2 0 2 2v7q0 2-2 2H6q-2 0-2-2v-7q0-2 2-2ZM12 15v2" />
+      </symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24">
+        <path d="M2 12Q12-4 22 12 12 28 2 12Zm13 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+      </symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7" /></symbol>
+      <symbol id="i-pin" viewBox="0 0 24 24">
+        <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Zm-5 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+      </symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24">
+        <path d="M12 2 3.5 5v6q0 7 8.5 11 8.5-4 8.5-11V5ZM8.5 12l2.5 2.5 5-5" />
+      </symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24">
+        <path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 6v6l4 2" />
+      </symbol>
+      <symbol id="i-mail" viewBox="0 0 24 24">
+        <path d="M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2ZM2 7l10 7 10-7" />
+      </symbol>
+      <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" /></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16" /></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24">
+        <path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 11v5m0-9v.4" />
+      </symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24">
+        <path d="M3 7h4m6 0h8M3 17h9m6 0h3M13 7a3 3 0 1 1-6 0 3 3 0 1 1 6 0Zm5 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z" />
+      </symbol>
+    </svg>
+    <header class="topbar">
+      <div class="wrap bar">
+        <a class="logo" href="#overview">
+          <span class="brand">
+            <svg viewBox="0 0 36 40" aria-hidden="true">
+              <path fill="currentColor" d="M18 0 35 6v12q0 14-17 22Q1 32 1 18V6Z" />
+              <path fill="var(--roof)" d="m8 17 10-8 10 8v10h-7v-7h-6v7H8Z" />
+            </svg>
+            HomeSentinel
+          </span>
+        </a>
+        <nav aria-label="Chuyển đến">
+          <a href="#overview">
+            <svg class="icon" aria-hidden="true"><use href="#i-house" /></svg>
+            Camera
+          </a>
+          <a href="#devices">
+            <svg class="icon" aria-hidden="true"><use href="#i-phone" /></svg>
+            Thiết bị
+          </a>
+          <a href="#demo-results">
+            <svg class="icon" aria-hidden="true"><use href="#i-bell" /></svg>
+            Cảnh báo
+            <span id="home-alert-count" hidden></span>
+          </a>
+        </nav>
+        <div class="guard-shortcut" id="guard-shortcut" data-state="off" aria-label="Điều khiển canh phòng" hidden>
+          <span class="guard-shortcut-dot" aria-hidden="true"></span>
+          <span id="guard-shortcut-label">Chưa bật</span>
+          <button id="guard-shortcut-action" type="button">Bật camera</button>
+        </div>
+        <div class="profile">
+          <svg class="icon" aria-hidden="true"><use href="#i-user" /></svg>
+          <div>
+            <strong id="account-name">Khách</strong>
+            <small id="account-role">Chưa đăng nhập</small>
+          </div>
+        </div>
+        <button class="account-button" id="account-action" type="button">Đăng nhập</button>
+      </div>
+      <div id="motion-warning" class="warning wrap" role="alert" hidden></div>
+    </header>
+    <main id="overview" class="wrap">
+      <a class="active-device" href="#devices">Đang dùng camera hoặc cảm biến · Xem điều khiển</a>
+      <section id="live-warnings" hidden aria-live="polite" aria-label="Cảnh báo sớm trong hai phút qua"></section>
+      <div id="connection-status" class="connection-status" role="status" hidden></div>
+      <section id="view-home">
+        <section class="camera-home" id="guard-panel" aria-labelledby="page-title">
+          <div class="camera-hero">
+            <video id="guard-video" autoplay muted playsinline hidden></video>
+            <div id="guard-placeholder">
+              <span id="guard-state-badge" data-state="off">Chưa bật</span>
+              <h1 id="page-title">Camera của bạn</h1>
+              <p>Máy bắt đầu canh sau 5 giây.</p>
+            </div>
+            <span id="guard-preview-state">Chưa bật</span>
+            <div class="guard-actions">
+              <button type="button" id="protect-now">
+                <svg class="icon" aria-hidden="true"><use href="#i-camera" /></svg>
+                Bật camera
+              </button>
+              <button id="guard-disarm" type="button" hidden>Dừng canh phòng</button>
+              <button id="guard-silence" type="button" hidden>Tắt còi</button>
+            </div>
+          </div>
+          <div class="camera-bottom">
+            <p id="guard-status" role="status">Canh tại chỗ · Không cần đăng nhập</p>
+            <details id="cam-options">
+              <summary><svg class="icon" aria-hidden="true"><use href="#i-sliders" /></svg>Tùy chọn</summary>
+              <div>
+                <label><input type="checkbox" id="setup-first">Chỉnh góc và vùng canh trước</label>
+                <label><input type="checkbox" id="overnight">
+                  <span>Canh đêm trên laptop<small>Webcam liên tục · Còi khi thấy người hoặc camera bất thường<br>Giữ nắp mở, cắm sạc và để tab hiển thị.</small></span>
+                </label>
+                <p id="album-link" hidden><a href="/camera.html#album">Xem ảnh trên laptop</a></p>
+                <label id="share-choice" hidden><input type="checkbox" id="share-laptop">
+                  <span>Liên kết với nhà trong 12 giờ<small>Chỉ gửi tín hiệu. Thay phiên laptop cùng nhóm.</small></span>
+                </label>
+                <label id="proof-choice" hidden>
+                  <input id="save-proof" type="checkbox">
+                  <span>Lưu ảnh và clip khi có sự kiện<small>Chỉ chủ nhà xem lại · Tối đa 12 bản trong 24 giờ</small></span>
+                </label>
+                <button class="secondary" id="guard-arm" type="button" hidden>Canh qua email</button>
+              </div>
+            </details>
+          </div>
+        </section>
+        <section id="devices">
+          <div class="row section-head">
+            <h2>Thiết bị</h2>
+            <button id="add-phone" aria-controls="phone-setup" aria-expanded="false">
+              <svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg>
+              Thêm điện thoại
+            </button>
+          </div>
+          <div id="phone-setup" class="card" hidden>
+            <div>
+              <h3>Biến điện thoại cũ thành camera</h3>
+              <p id="link-help">Dùng cùng Wi-Fi, quét mã rồi đăng nhập vào cùng nhà.</p>
+              <div class="pair-fields">
+                <div>
+                  <label for="link-mode">Chế độ trên điện thoại</label>
+                  <select id="link-mode">
+                    <option value="quick">Camera nhanh · quét mã QR</option>
+                    <option value="quick-sensor">Cảm biến cửa hoặc xe · quét mã QR</option>
+                    <option value="phone" selected>Camera chuyển động · có lịch</option>
+                    <option value="person">Camera phát hiện người ở lâu</option>
+                    <option value="door">Cảm biến rung cửa</option>
+                    <option value="vehicle">Cảm biến trên xe</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="link-zone">Khu vực của điện thoại</label>
+                  <select id="link-zone">
+                    <option value="front">Sân trước</option>
+                    <option value="gate">Cổng và trước nhà</option>
+                    <option value="back">Sau nhà</option>
+                  </select>
+                </div>
+              </div>
+              <div id="regular-address">
+                <label for="link-server">Địa chỉ HomeSentinel</label>
+                <input type="url" id="link-server" placeholder="https://192.168.1.10:8443" autocomplete="off" />
+              </div>
+              <label id="invite-night" hidden><input type="checkbox" id="allow-night"> Cho máy này nhận tín hiệu mở camera và bật đèn từ cảm biến cửa hoặc xe cùng khu vực</label>
+              <label id="invite-evidence" hidden><input type="checkbox" id="allow-evidence"> Cho phép gửi ảnh và clip sự kiện lên máy chủ nếu máy canh cũng đồng ý. Chỉ chủ nhà xem lại trong 24 giờ.</label>
+              <div id="quick-actions" hidden>
+                <button id="quick-invite" type="button">Tạo mã dùng một lần</button>
+                <button id="quick-revoke" type="button" hidden>Thu hồi quyền gửi</button>
+              </div>
+              <p id="link-info" role="status"></p>
+              <a class="quick-local" href="/camera.html">Thử camera tại chỗ</a>
+              <a href="#phone-demo" id="use-here">
+                Dùng thiết bị này
+                <svg class="icon" aria-hidden="true"><use href="#i-arrow" /></svg>
+              </a>
+            </div>
+            <div id="link-qr" aria-label="Mã QR để mở trên điện thoại" hidden></div>
+          </div>
+          <details id="phone-demo" class="card">
+            <summary>
+              <svg class="icon" aria-hidden="true"><use href="#i-phone" /></svg>
+              Dùng camera điện thoại
+              <svg class="icon" aria-hidden="true"><use href="#i-down" /></svg>
+            </summary>
+            <div class="phone-demo-body">
+              <p>
+                Android và iPhone · Dùng camera sau, chỉ gửi sự kiện, không gửi ảnh. Chế độ này thay thế canh phòng qua
+                email trên máy này. Phiên đăng nhập kéo dài 15 phút. Khi hết phiên, đăng nhập và bật lại camera.
+              </p>
+              <label for="phone-zone">Khu vực quan sát</label>
+              <select id="phone-zone">
+                <option value="front">Sân trước</option>
+                <option value="gate">Cổng và trước nhà</option>
+                <option value="back">Sau nhà</option>
+              </select>
+              <label class="phone-ai">
+                <input id="phone-ai" type="checkbox" />
+                Nhận diện người ở lâu từ 60 giây
+              </label>
+              <div class="phone-preview">
+                <video id="phone-video" autoplay muted playsinline hidden></video>
+                <div id="phone-placeholder">Camera chưa bật</div>
+              </div>
+              <div class="phone-actions">
+                <button class="secondary" id="phone-start" type="button">Bật camera điện thoại</button>
+                <button class="row-button" id="phone-stop" type="button" hidden>Dừng camera</button>
+              </div>
+              <p id="phone-status" class="phone-status" role="status">
+                Giữ tab này hiển thị và màn hình sáng khi đang quan sát.
+              </p>
+              <details class="phone-time">
+                <summary>
+                  <svg class="icon" aria-hidden="true"><use href="#i-clock" /></svg>
+                  Hẹn giờ camera điện thoại
+                  <svg class="icon" aria-hidden="true"><use href="#i-down" /></svg>
+                </summary>
+                <div class="phone-schedule">
+                  <label for="phone-schedule-start">Tự bật từ</label>
+                  <input id="phone-schedule-start" type="time" value="23:00" />
+                  <label for="phone-schedule-end">đến</label>
+                  <input id="phone-schedule-end" type="time" value="05:00" />
+                  <button class="secondary" id="phone-schedule-enable" type="button">Bật lịch camera</button>
+                  <button class="row-button" id="phone-schedule-disable" type="button" hidden>Tắt lịch</button>
+                  <p>Theo giờ trên thiết bị. Giữ trang này hiển thị và cho phép truy cập camera.</p>
+                </div>
+              </details>
+            </div>
+          </details>
+          <details id="sensor-panel" class="card">
+            <summary>
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h4l3-9 5 18 3-9h5"/></svg>
+              Cảm biến cửa và xe
+              <svg class="icon" aria-hidden="true"><use href="#i-down" /></svg>
+            </summary>
+            <div class="sensor-body">
+              <div>
+                <div class="home-form-row">
+                  <div>
+                    <label for="sensor-mode">Vị trí gắn máy</label>
+                    <select id="sensor-mode">
+                      <option value="door">Cửa hoặc cổng</option>
+                      <option value="vehicle">Xe đang đỗ</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label for="sensor-zone">Khu vực</label>
+                    <select id="sensor-zone">
+                      <option value="gate">Cổng và trước nhà</option>
+                      <option value="front">Sân trước</option>
+                      <option value="back">Sau nhà</option>
+                    </select>
+                  </div>
+                </div>
+                <p>Gắn chắc điện thoại vào cửa hoặc xe. Máy sẽ báo khi cửa rung nhiều lần hoặc cảm biến trên xe bị nghiêng hay chuyển động kéo dài.</p>
+                <p>Giữ tab hiển thị và màn hình sáng. Chỉ gửi sự kiện, không cần mở camera.</p>
+              </div>
+              <div class="sensor-monitor">
+                <label for="sensor-level">Mức rung so với ngưỡng</label>
+                <progress id="sensor-level" max="1" value="0"></progress>
+                <p id="sensor-status" role="status">Chưa bật cảm biến.</p>
+                <button id="sensor-start" type="button">Bật cảm biến</button>
+                <button id="sensor-stop" type="button" hidden>Tắt cảm biến</button>
+                <p id="sensor-result" role="status"></p>
+              </div>
+            </div>
+          </details>
+          <details id="pair-zones" class="card">
+            <summary><svg class="icon" aria-hidden="true"><use href="#i-pin" /></svg>Nhóm camera và cảm biến<svg class="icon" aria-hidden="true"><use href="#i-down" /></svg></summary>
+            <div class="zone-options">
+              <label for="guard-zone">Nhóm của máy này</label>
+              <select id="guard-zone">
+                <option value="front">Sân trước</option>
+                <option value="gate">Cổng và trước nhà</option>
+                <option value="back">Sau nhà</option>
+              </select>
+              <p>Ghép cảm biến cùng nhóm để đánh thức camera. Nhóm này chỉ áp dụng cho tab hiện tại.</p>
+              <details id="mac-pair" hidden>
+                <summary>Ghép ứng dụng Mac</summary>
+                <p>Trên máy chạy HomeSentinel ở cổng 8080, dán mã vào Ghép Wi-Fi trong ứng dụng Mac. Chỉ chia sẻ tín hiệu trong nhóm này, tối đa 12 giờ. Ghép mới sẽ thay phiên laptop cũ.</p>
+                <button id="mac-code" type="button">Tạo mã Mac</button>
+                <button id="mac-revoke" class="secondary" type="button">Ngắt laptop</button>
+                <input id="mac-secret" readonly hidden aria-label="Mã Mac dùng một lần" autocomplete="off">
+                <p id="mac-status" role="status"></p>
+              </details>
+              <div class="home-cameras" id="home-cameras"></div>
+              <div id="home-freshness" class="home-freshness" role="status">Đang tải trạng thái…</div>
+              <p class="caption">Trạng thái có thể đến từ sự kiện mô phỏng.</p>
+            </div>
+          </details>
+          <aside id="night-readiness" class="card" hidden>
+            <div class="row"><strong id="readiness-title"></strong><a href="/camera.html" class="quick-local-link">Thử canh đêm</a></div>
+            <p id="readiness-help"></p>
+            <div id="signal-story"></div>
+          </aside>
+        <h2 class="section-head">Cài đặt canh phòng</h2>
+        <div class="card settings">
+          <details class="guard-config" id="guard-config">
+            <summary>
+              <svg class="icon" aria-hidden="true"><use href="#i-mail" /></svg>
+              Email nhận ảnh cảnh báo
+              <span id="guard-email-summary">Đang tải…</span>
+              <svg class="icon" aria-hidden="true"><use href="#i-down" /></svg>
+            </summary>
+            <form id="guard-settings-form" class="guard-settings">
+              <label for="guard-email">Email nhận cảnh báo (tối đa 5)</label>
+              <div>
+                <textarea
+                  id="guard-email"
+                  rows="2"
+                  maxlength="1300"
+                  placeholder="email1@gmail.com, email2@gmail.com"
+                  required
+                ></textarea>
+                <button class="row-button" type="submit">Lưu email</button>
+              </div>
+              <small class="guard-email-help">
+                Ngăn cách bằng dấu phẩy, dấu chấm phẩy hoặc xuống dòng. Người nhận được ẩn với nhau.
+              </small>
+              <button id="guard-test-siren" class="guard-test-siren" type="button">Thử còi một lần</button>
+              <p id="guard-settings-status" class="status-message" role="status"></p>
+            </form>
+          </details>
+          <details id="guard-extra">
+            <summary>
+              <svg class="icon" aria-hidden="true"><use href="#i-clock" /></svg>
+              Hẹn giờ và ứng dụng Mac
+              <span id="guard-schedule-state">Chưa bật lịch</span>
+              <svg class="icon" aria-hidden="true"><use href="#i-down" /></svg>
+            </summary>
+            <div class="guard-schedule" id="guard-schedule" data-enabled="false">
+              <div class="guard-schedule-heading">
+                <div>
+                  <strong>Hẹn giờ canh phòng</strong>
+                  <small>Theo giờ trên máy này</small>
+                </div>
+              </div>
+              <div class="guard-schedule-controls">
+                <label for="guard-schedule-start">
+                  Từ
+                  <input id="guard-schedule-start" type="time" value="23:00" />
+                </label>
+                <span aria-hidden="true">→</span>
+                <label for="guard-schedule-end">
+                  Đến
+                  <input id="guard-schedule-end" type="time" value="05:00" />
+                </label>
+                <button id="guard-schedule-enable" type="button">Bật lịch</button>
+                <button id="guard-schedule-disable" type="button" hidden>Tắt lịch</button>
+              </div>
+              <p id="guard-schedule-status" role="status">Lịch chỉ chạy khi tab mở; camera cần được cấp quyền.</p>
+            </div>
+            <div class="guard-mac-path">
+              <span class="guard-mac-icon" aria-hidden="true">⌘</span>
+              <div>
+                <strong>Muốn khóa Mac mà vẫn canh phòng?</strong>
+                <p>Mở HomeSentinel Guard trên Dock, rồi bấm “Bật và khóa Mac”.</p>
+              </div>
+            </div>
+          </details>
+          <details id="android-guard-panel">
+            <summary>
+              <svg class="icon" aria-hidden="true"><use href="#i-phone" /></svg>
+              Camera AI trên Android
+              <span>Ghép nối và trạng thái</span>
+              <svg class="icon" aria-hidden="true"><use href="#i-down" /></svg>
+            </summary>
+            <div class="android-guard-setup">
+              <p>
+                Cài HomeSentinel Guard trên điện thoại, rồi quét mã ghép nối. AI chạy trên máy; ảnh cảnh báo gửi qua máy
+                chủ này. Bản Android đang thử nghiệm, cần kiểm tra trên điện thoại thật.
+              </p>
+              <label for="android-server">Địa chỉ HTTPS điện thoại truy cập được</label>
+              <input id="android-server" type="url" placeholder="https://192.168.1.10:8443" autocomplete="off" />
+              <label for="android-zone">Khu vực cho điện thoại</label>
+              <select id="android-zone">
+                <option value="front">Sân trước</option>
+                <option value="gate">Cổng và trước nhà</option>
+                <option value="back">Sau nhà</option>
+              </select>
+              <div class="guard-actions">
+                <button id="android-pair" type="button">Tạo mã ghép nối 5 phút</button>
+                <button id="android-cancel-pair" type="button" hidden>Hủy mã</button>
+                <button id="android-revoke" type="button">Thu hồi điện thoại ở khu vực này</button>
+              </div>
+              <p id="android-pair-status" role="status">
+                Chỉ chủ nhà được ghép nối hoặc thu hồi thiết bị. Ghép nối mới thay thế điện thoại cũ của cùng khu vực.
+              </p>
+              <div id="android-pair-qr" aria-label="Mã QR ghép nối một lần" hidden></div>
+              <button id="android-refresh" type="button">Làm mới trạng thái điện thoại</button>
+              <p id="android-device-status" role="status">Chưa tải trạng thái.</p>
+              <p>
+                <small>
+                  “Đang canh” cần có khung hình và trạng thái mới. Ảnh email hiện chưa lưu vào nhật ký sự kiện; không có
+                  xem video từ xa. Cần cài APK, thiết lập HTTPS và kiểm tra email trước khi sử dụng.
+                </small>
+              </p>
+            </div>
+          </details>
+        </div>
+        </section>
+        <section id="demo-results">
+          <div class="row section-head">
+            <h2>Cảnh báo và nhật ký</h2>
+            <div class="home-intro-actions">
+              <button class="secondary" id="home-notifications" type="button">Báo khi mở trang</button>
+              <button class="secondary" id="home-reload" type="button">Làm mới</button>
+            </div>
+          </div>
+          <details id="evidence" class="card" hidden>
+            <summary><svg class="icon" aria-hidden="true"><use href="#i-camera" /></svg>Ảnh và clip sự kiện <svg class="icon" aria-hidden="true"><use href="#i-down" /></svg></summary>
+            <div class="evidence-inner">
+              <div class="row"><p>Chỉ chủ nhà xem được 12 sự kiện gần nhất trong 24 giờ.</p><button id="proof-reload" class="secondary" type="button">Làm mới</button></div>
+              <p id="proof-state" role="status"></p>
+              <div id="proof-list"></div>
+            </div>
+          </details>
+          <section class="push-box card" aria-labelledby="push-title">
+            <div>
+              <strong id="push-title">Nhận cảnh báo khi đóng trang</strong>
+              <p id="push-info" role="status">Đăng nhập và cho phép thông báo trên máy nhận cảnh báo.</p>
+            </div>
+            <div class="home-intro-actions">
+              <button class="secondary" id="push-test" type="button" hidden>Gửi thử</button>
+              <button id="push-enable" type="button">Bật thông báo đẩy</button>
+            </div>
+          </section>
+          <p id="notification-status" role="status"></p>
+          <div class="home-layout">
+            <div>
+              <div class="card home-card">
+                <div class="table-head">
+                  <div>
+                    <h2>Cảnh báo tại nhà</h2>
+                    <p>Kiểm tra và ghi nhận kết quả của từng cảnh báo.</p>
+                  </div>
+                </div>
+                <div id="home-alerts" aria-live="polite"></div>
+                <div id="home-alert-message" class="status-message" role="status"></div>
+              </div>
+              <div class="card home-card">
+                <h2>Hoạt động gần đây</h2>
+                <p>Nhật ký gồm sự kiện từ camera, cảm biến và mô phỏng. Ảnh và clip nằm ở mục riêng bên trên.</p>
+                <div class="incident-filters">
+                  <label>
+                    Thời gian
+                    <select id="incident-period">
+                      <option value="">Tất cả thời gian</option>
+                      <option value="24">24 giờ qua</option>
+                      <option value="168">7 ngày qua</option>
+                    </select>
+                  </label>
+                  <label>
+                    Camera
+                    <select id="incident-camera">
+                      <option value="">Tất cả camera</option>
+                      <option value="front">Sân trước</option>
+                      <option value="gate">Cổng</option>
+                      <option value="back">Sau nhà</option>
+                    </select>
+                  </label>
+                  <label>
+                    Loại sự kiện
+                    <select id="incident-type">
+                      <option value="">Tất cả sự kiện</option>
+                      <option value="person_near_vehicle">Người gần xe</option>
+                      <option value="unknown_vehicle">Xe chưa nhận diện</option>
+                      <option value="vehicle_departed">Xe rời khu vực</option>
+                      <option value="motion_detected">Chuyển động</option>
+                      <option value="asset_motion">Chuyển động trong vùng tài sản</option>
+                      <option value="door_vibration">Cửa rung nhiều lần</option>
+                      <option value="vehicle_movement">Cảm biến trên xe dịch chuyển</option>
+                      <option value="person_lingering">Có người trong khung hình lâu</option>
+                      <option value="vehicle_detected_synthetic">Phát hiện xe giả lập</option>
+                    </select>
+                  </label>
+                </div>
+                <div id="home-events" aria-live="polite"></div>
+                <div id="incident-message" class="status-message" role="status"></div>
+                <button type="button" id="incident-more" class="secondary" hidden>Xem thêm</button>
+              </div>
+            </div>
+            <div>
+              <form class="card home-card" id="home-rule-form">
+                <fieldset id="home-rule-controls" disabled>
+                  <h2>Quy tắc cảnh báo</h2>
+                  <p>Giờ theo múi giờ Việt Nam. Giờ bắt đầu bằng giờ kết thúc nghĩa là cả ngày.</p>
+                  <div class="home-switches">
+                    <label><input type="checkbox" id="rule-sensor" /> Tác động lên cửa hoặc xe</label>
+                    <label><input type="checkbox" id="rule-lingering" /> Có người từ 60 giây trở lên</label>
+                    <label>
+                      <input type="checkbox" id="rule-motion" />
+                      Chuyển động từ camera điện thoại
+                    </label>
+                    <label>
+                      <input type="checkbox" id="rule-person" />
+                      Người gần xe
+                    </label>
+                    <label>
+                      <input type="checkbox" id="rule-unknown" />
+                      Xe chưa nhận diện
+                    </label>
+                    <label>
+                      <input type="checkbox" id="rule-departure" />
+                      Xe rời khu vực
+                    </label>
+                    <label>
+                      <input type="checkbox" id="rule-offline" />
+                      Camera mất kết nối
+                    </label>
+                  </div>
+                  <div class="home-form-row">
+                    <div>
+                      <label for="rule-start">Từ giờ</label>
+                      <input id="rule-start" type="number" min="0" max="23" required />
+                    </div>
+                    <div>
+                      <label for="rule-end">Đến giờ</label>
+                      <input id="rule-end" type="number" min="0" max="23" required />
+                    </div>
+                  </div>
+                  <label for="rule-seconds">Người ở gần xe tối thiểu (giây)</label>
+                  <input id="rule-seconds" type="number" min="1" max="3600" required />
+                  <button class="secondary home-submit" type="submit">Lưu quy tắc</button>
+                  <div id="home-rule-message" class="status-message" role="status"></div>
+                </fieldset>
+              </form>
+            </div>
+          </div>
+        </section>
+        <details class="card" id="demo-tools">
+          <summary>
+            <svg class="icon" aria-hidden="true"><use href="#i-sliders" /></svg>
+            Mô phỏng sự kiện và kiểm tra kết nối
+            <svg class="icon" aria-hidden="true"><use href="#i-down" /></svg>
+          </summary>
+          <div class="demo-tools-content">
+            <div class="demo-workflow">
+              <form class="card home-card" id="home-sim-form">
+                <h2>Tạo sự kiện thử</h2>
+                <p>Event được lưu trên gateway, rồi gửi qua Kafka khi có kết nối.</p>
+                <label for="home-camera">Camera / khu vực</label>
+                <select id="home-camera">
+                  <option value="front">Sân trước</option>
+                  <option value="gate">Cổng và trước nhà</option>
+                  <option value="back">Sau nhà</option>
+                </select>
+                <label for="home-type">Loại sự kiện</label>
+                <select id="home-type">
+                  <option value="person_near_vehicle">Người gần xe</option>
+                  <option value="unknown_vehicle">Xe chưa nhận diện</option>
+                  <option value="vehicle_departed">Xe rời khu vực</option>
+                  <option value="vehicle_detected_synthetic">Phát hiện xe giả lập</option>
+                  <option value="heartbeat">Heartbeat camera</option>
+                </select>
+                <div class="home-form-row">
+                  <div>
+                    <label for="home-duration">Thời gian (giây)</label>
+                    <input id="home-duration" type="number" min="0" max="3600" value="45" required />
+                  </div>
+                  <div>
+                    <label for="home-time">Thời điểm thử</label>
+                    <select id="home-time">
+                      <option value="now">Hiện tại</option>
+                      <option value="night">01:00 giả lập</option>
+                    </select>
+                  </div>
+                </div>
+                <label for="home-plate">Biển số mẫu (không bắt buộc)</label>
+                <input id="home-plate" maxlength="30" placeholder="VD: DEMO-123" />
+                <button class="secondary home-submit" type="submit">Gửi sự kiện mô phỏng</button>
+                <div id="home-sim-message" class="status-message" role="status"></div>
+                <div id="event-journey" class="event-journey" hidden aria-live="polite">
+                  <div class="journey-heading">
+                    <strong>Hành trình sự kiện gần nhất</strong>
+                    <span id="journey-state"></span>
+                  </div>
+                  <p id="journey-detail"></p>
+                  <p id="journey-enrichment" hidden></p>
+                  <button id="retry-enrichment" class="row-button" type="button" hidden>Thử xử lý lại</button>
+                  <p id="retry-enrichment-message" class="status-message" role="status"></p>
+                  <div class="journey-steps" aria-label="Trạng thái xử lý">
+                    <span id="journey-local">1 · Lưu tại gateway</span>
+                    <span id="journey-broker">2 · Kafka nhận</span>
+                    <span id="journey-worker">3 · Worker xử lý</span>
+                  </div>
+                  <small id="journey-id"></small>
+                </div>
+              </form>
+              <div class="card gateway-card" id="gateway-section">
+                <div class="gateway-heading">
+                  <div>
+                    <h2>Kết nối và đồng bộ</h2>
+                    <p>Event được lưu trên gateway trước khi gửi đến Kafka.</p>
+                  </div>
+                  <button class="secondary" id="gateway-toggle">Đang tải…</button>
+                </div>
+                <div class="gateway-metrics">
+                  <div>
+                    <small>TRẠNG THÁI KAFKA</small>
+                    <strong id="gateway-broker">Đang kiểm tra</strong>
+                  </div>
+                  <div>
+                    <small>EVENT ĐANG CHỜ</small>
+                    <strong id="gateway-pending">—</strong>
+                  </div>
+                  <div>
+                    <small>ĐÃ GỬI TỚI KAFKA</small>
+                    <strong id="gateway-published">—</strong>
+                  </div>
+                  <div>
+                    <small>GỬI GẦN NHẤT</small>
+                    <strong id="gateway-last">Chưa có</strong>
+                  </div>
+                </div>
+                <p class="gateway-note" id="gateway-note">Event được lưu trong PostgreSQL trước khi gửi tới Kafka.</p>
+              </div>
+            </div>
+          </div>
+        </details>
+        <button id="install-app" hidden>Cài ứng dụng</button>
+      </section>
+    </main>
+    <dialog id="login-dialog" aria-labelledby="login-title" aria-describedby="login-description">
+      <div class="login-layout">
+        <div class="login-art">
+          <span class="brand">
+            <svg viewBox="0 0 36 40" aria-hidden="true">
+              <path fill="currentColor" d="M18 0 35 6v12q0 14-17 22Q1 32 1 18V6Z" />
+              <path fill="var(--roof)" d="m8 17 10-8 10 8v10h-7v-7h-6v7H8Z" />
+            </svg>
+            HomeSentinel
+          </span>
+          <div>
+            <h2>Biến điện thoại cũ thành camera</h2>
+            <p>Đăng nhập để ghép điện thoại và xem lại cảnh báo.</p>
+
+          </div>
+        </div>
+        <form id="login-form" class="login-form">
+          <button id="login-cancel" type="button">
+            Để sau
+            <svg class="icon" aria-hidden="true"><use href="#i-arrow" /></svg>
+          </button>
+          <h2 id="login-title">Chào mừng trở lại</h2>
+          <p id="login-description">Đăng nhập để quản lý camera và xem cảnh báo.</p>
+          <label for="login-username">Tên đăng nhập</label>
+          <div class="field">
+            <svg class="icon" aria-hidden="true"><use href="#i-user" /></svg>
+            <input
+              id="login-username"
+              name="username"
+              placeholder="Nhập tên đăng nhập"
+              autocomplete="username"
+              required
+              maxlength="64"
+              autofocus
+            />
+          </div>
+          <label for="login-password">Mật khẩu</label>
+          <div class="field">
+            <svg class="icon" aria-hidden="true"><use href="#i-lock" /></svg>
+            <input
+              id="login-password"
+              name="password"
+              placeholder="Nhập mật khẩu"
+              type="password"
+              autocomplete="current-password"
+              required
+              maxlength="256"
+            />
+            <button type="button" id="toggle-password" aria-label="Hiện mật khẩu" aria-pressed="false">
+              <svg class="icon" aria-hidden="true"><use href="#i-eye" /></svg>
+            </button>
+          </div>
+          <label for="login-tenant">
+            Mã nhà
+            <span>(không bắt buộc)</span>
+          </label>
+          <div class="field">
+            <svg class="icon" aria-hidden="true"><use href="#i-house" /></svg>
+            <input id="login-tenant" name="tenant" autocomplete="off" placeholder="Để trống cho nhà mặc định" />
+          </div>
+          <p id="login-error" role="alert" hidden></p>
+          <button id="login-submit" type="submit">
+            Đăng nhập
+            <svg class="icon" aria-hidden="true"><use href="#i-arrow" /></svg>
+          </button>
+          <p class="login-note">
+            <svg class="icon" aria-hidden="true"><use href="#i-shield" /></svg>
+            Phiên đăng nhập chỉ lưu trong tab này
+          </p>
+        </form>
+      </div>
+    </dialog>
+    <script src="/vendor/qrcode.js" defer></script>
+    <script src="/detection.js?v=1" defer></script>
+    <script src="/person.js?v=1" defer></script>
+    <script src="/app.js?v=35" defer></script>
+    <script src="/evidence.js?v=3" defer></script>
+    <script src="/guard.js?v=16" defer></script>
+    <script src="/sensor.js?v=2" defer></script>
+    <script src="/push.js?v=1" defer></script>
+    <script src="/native-guard.js?v=2" defer></script>
+  </body>
+</html>

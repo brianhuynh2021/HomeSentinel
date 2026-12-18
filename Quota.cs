@@ -15,6 +15,8 @@ sealed class DistributedQuota(IConnectionMultiplexer redis, IConfiguration confi
  readonly bool trustProxyHeaders = bool.TryParse(configuration["TRUST_PROXY_HEADERS"], out var trust) && trust;
  static int ReadLimit(string? value, int fallback, int maximum) => int.TryParse(value, out var configured) ? Math.Clamp(configured, 1, maximum) : fallback;
 
+ public Task<QuotaDecision> ConsumeNightAsync(string ip) => ConsumeAsync("night-ip",ip,240);
+ public Task<QuotaDecision> ConsumeCameraAsync(string clientIp) => ConsumeAsync("quick-camera-ip", clientIp, 90);
  public Task<QuotaDecision> ConsumeTenantAsync(string tenant) => ConsumeAsync("api-tenant", tenant, apiLimit);
 
  string AuthVersionKey(string userId) => $"homesentinel:auth-version:v1:{Hash(userId)}";

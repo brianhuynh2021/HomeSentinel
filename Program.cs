@@ -24,6 +24,16 @@ builder.Services.AddSingleton<HomeSecurity>();
 builder.Services.AddSingleton<GuardSettings>();
 builder.Services.AddSingleton<IGuardMailer,GuardMailer>();
 builder.Services.AddSingleton<NativeGuardStore>();
+builder.Services.AddSingleton<QuickCameraStore>();
+builder.Services.AddSingleton<NightBus>();
+if(!args.Contains("--worker")){
+ builder.Services.AddSingleton<EarlyWarnings>();
+ builder.Services.AddSingleton<EvidenceStore>();
+ builder.Services.AddHostedService<EvidenceCleanup>();
+ builder.Services.AddSingleton(PushConfig.Load());
+ builder.Services.AddSingleton<PushStore>();
+ builder.Services.AddHostedService<GuardPush>();
+}
 if (!args.Contains("--worker")) builder.Services.AddHostedService<NativeGuardMonitor>();
 builder.Services.AddSingleton<VehicleEnrichmentStore>();
 builder.Services.AddSingleton<IVehicleEnricher, SyntheticVehicleEnricher>();
@@ -38,7 +48,7 @@ app.Use(async (context,next) => {
  context.Response.Headers["X-Content-Type-Options"]="nosniff";
  context.Response.Headers["X-Frame-Options"]="DENY";
  context.Response.Headers["Referrer-Policy"]="no-referrer";
- context.Response.Headers["Permissions-Policy"]="camera=(self), microphone=(), geolocation=()";
+ context.Response.Headers["Permissions-Policy"]=context.Request.Path=="/camera.html" ? "camera=(self), microphone=(self), geolocation=()" : "camera=(self), microphone=(), geolocation=()";
  if(context.Request.Path.StartsWithSegments("/api/auth") || context.Request.Path.StartsWithSegments("/api/guard")){context.Response.Headers["Cache-Control"]="no-store";context.Response.Headers["Pragma"]="no-cache";}
  await next();
 });
@@ -48,6 +58,14 @@ var allowBasic=bool.TryParse(Environment.GetEnvironmentVariable("ALLOW_DEMO_BASI
 var identities=args.Contains("--worker")?null:app.Services.GetRequiredService<IdentityStore>();
 var distributedQuota=app.Services.GetRequiredService<DistributedQuota>();
 app.Use(async (context,next) => {
+ if((HttpMethods.IsPost(context.Request.Method) &&
+    (context.Request.Path==EvidenceEndpoints.CameraPath || context.Request.Path==QuickCameraEndpoints.ClaimPath || context.Request.Path==QuickCameraEndpoints.SignalPath || context.Request.Path==EarlyWarnings.DevicePath || context.Request.Path==NightEndpoints.QuickPath)) ||
+    (HttpMethods.IsGet(context.Request.Method) && context.Request.Path==NightEndpoints.NativePath)){
+  try {await next();}
+  catch(RedisException){Observability.QuotaUnavailable();context.Response.StatusCode=503;}
+  catch(NpgsqlException){context.Response.StatusCode=503;}
+  return;
+ }
  if (!context.Request.Path.StartsWithSegments("/api") || context.Request.Path=="/api/health" || context.Request.Path=="/api/auth/login" || context.Request.Path=="/api/guard/device/status" || context.Request.Path=="/api/guard/device/photo" || context.Request.Path=="/api/guard/device/pair" || context.Request.Path=="/api/guard/device/heartbeat") { await next(); return; }
  var header=context.Request.Headers.Authorization.ToString();ClaimsPrincipal? principal=null;
  if(allowBasic && header.StartsWith("Basic ",StringComparison.Ordinal)) try {
@@ -79,9 +97,17 @@ app.Use(async (context,next) => {
 await app.Services.GetRequiredService<Database>().Initialize();
 await app.Services.GetRequiredService<HomeSecurity>().Initialize();
 if (identities is not null) await identities.Initialize();
-await app.Services.GetRequiredService<GuardSettings>().Initialize();
-await app.Services.GetRequiredService<NativeGuardStore>().Initialize();
 if (!args.Contains("--worker")) {
+ // Guard tables reference auth_tenants, which only the API initializes.
+ await app.Services.GetRequiredService<GuardSettings>().Initialize();
+ await app.Services.GetRequiredService<NativeGuardStore>().Initialize();
+ await app.Services.GetRequiredService<EvidenceStore>().Initialize();
+ EvidenceEndpoints.Map(app);
+ await app.Services.GetRequiredService<QuickCameraStore>().Initialize();
+ await app.Services.GetRequiredService<EarlyWarnings>().Initialize();
+ GuardPush.Map(app);
+ app.MapQuickCamera();
+ app.MapNight();
  app.UseDefaultFiles(); app.UseStaticFiles();
  app.MapIdentity();
  app.MapHomeSecurity(); app.MapGatewayProxy(); app.MapVehicleEnrichment(); app.MapGuardCamera(); app.MapNativeGuard();

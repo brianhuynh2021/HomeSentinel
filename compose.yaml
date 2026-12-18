@@ -111,6 +111,9 @@ services:
     build: .
     environment:
       <<: *app-env
+      PUSH_SUBJECT: ${PUSH_SUBJECT:-}
+      PUSH_PUBLIC_KEY: ${PUSH_PUBLIC_KEY:-}
+      PUSH_PRIVATE_KEY: ${PUSH_PRIVATE_KEY:-}
       GUARD_SMTP_HOST: ${GUARD_SMTP_HOST:-}
       GUARD_SMTP_PORT: ${GUARD_SMTP_PORT:-587}
       GUARD_SMTP_USER: ${GUARD_SMTP_USER:-}

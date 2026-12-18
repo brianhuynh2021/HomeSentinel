@@ -55,10 +55,25 @@ jobs:
       - uses: actions/checkout@v4
       - name: Verify PWA shell routing
         run: node tests/pwa_shell_test.js
+      - name: Verify push consent and removal
+        run: node tests/push_test.js
       - name: Verify synthetic guard flow
         run: node tests/guard_camera_test.js
       - name: Verify Android pairing UI
         run: node tests/native_guard_ui_test.js
+      - name: Verify quick camera placement
+        run: node tests/placement_test.js
+      - name: Verify night triggers
+        run: node tests/night_test.js
+      - name: Verify quick camera lifecycle
+        run: |
+          node tests/quick_camera_test.js
+          node tests/laptop_test.js
+          node tests/capture_test.js
+      - name: Verify sensor and presence detection
+        run: node tests/sensor_test.js
+      - name: Verify motion warnings and phone links
+        run: node tests/ui_motion_test.js
       - name: Verify sign-in interaction
         run: node tests/ui_auth_test.js
       - name: Verify history across API versions

@@ -6,5 +6,5 @@
 <key>CFBundleExecutable</key><string>HomeSentinelGuard</string>
 <key>CFBundleIconFile</key><string>HomeSentinel.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>NSCameraUsageDescription</key><string>Canh phòng bằng webcam khi Mac đang khóa và gửi ảnh cảnh báo đến email đã cấu hình.</string>
+<key>NSCameraUsageDescription</key><string>Canh phòng bằng webcam khi Mac đang khóa và tùy chọn lưu ảnh hoặc gửi qua Gmail.</string>
 </dict></plist>

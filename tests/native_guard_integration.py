@@ -38,6 +38,20 @@ try:
     assert request('/api/guard/device/heartbeat','POST',{'state':'watching','frameAgeSeconds':0,'torch':False,'batteryPercent':90},device)[0]==200
     devices=request('/api/guard/devices',auth=first)[1]
     assert len(devices)==1 and devices[0]['online'] and devices[0]['state']=='watching'
+    signal='/api/guard/device/signal'
+    assert request(signal,'POST',{'type':'person_seen'},first)[0]==401
+    assert request(signal,'POST',{'type':'vehicle_movement'},device)[0]==400
+    assert request(signal,'POST',{'type':'person_seen','cameraId':'back'},device)[0]==204
+    assert request(signal,'POST',{'type':'camera_moved'},device)[0]==204
+    active=request('/api/home',auth=first)[1]['liveWarnings']
+    assert len(active)==1 and active[0]['zone']=='Sân trước' and active[0]['warning']['level']==2
+    assert request('/api/home',auth=second)[1]['liveWarnings']==[]
+    idle={'state':'waiting','torch':False,'batteryPercent':60,'reserveMinutes':123}
+    assert request('/api/guard/device/heartbeat','POST',idle,device)[0]==200
+    view=request('/api/guard/devices',auth=first)[1][0]
+    assert view['online'] and view['state']=='waiting' and view['lastFrame'] is None
+    assert view['reserveMinutes']==123 and not view['torch']
+    assert request('/api/guard/device/heartbeat','POST',dict(idle,frameAgeSeconds=0),device)[0]==400
     assert request('/api/guard/devices',auth=second)[1]==[], 'native state crossed households'
     assert request('/api/guard/device/heartbeat','POST',{'state':'watching','frameAgeSeconds':-1,'torch':False},device)[0]==400
     assert request('/api/guard/device/heartbeat','POST',{'state':'stopped','torch':True},device)[0]==400
@@ -46,6 +60,7 @@ try:
     pending=request('/api/guard/devices/front/pairing','POST',auth=first)[1]
     assert request('/api/guard/devices/front/token','DELETE',auth=first)[0]==204
     assert request('/api/guard/device/status',auth=device)[0]==401
+    assert request(signal,'POST',{'type':'person_seen'},device)[0]==401
     assert request('/api/guard/device/pair','POST',{'code':pending['code'],'deviceToken':token})[0]==400
     assert request('/api/guard/devices',auth=first)[1]==[]
     print('PASS: one-time pairing, no-store response, native heartbeat, tenant isolation, validation, stop and revocation')

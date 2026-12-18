@@ -17,6 +17,12 @@ vm.runInNewContext(fs.readFileSync('wwwroot/native-guard.js','utf8'),ctx);
 (async()=>{
   await el('#android-pair').onclick();assert.equal(el('#android-pair-qr').hidden,false);assert.equal(el('#android-pair-qr').innerHTML,'<svg></svg>');
   await el('#android-refresh').onclick();assert(el('#android-device-status').textContent.includes('Mất trạng thái'),'stale heartbeat must not appear armed');
+  const originalApi=ctx.api;
+  ctx.api=async()=>[{state:'waiting',online:true,cameraId:'gate',batteryPercent:43,reserveMinutes:82}];
+  await el('#android-refresh').onclick();
+  assert.match(el('#android-device-status').textContent,/Đang chờ tín hiệu · Camera đã tắt/);
+  assert.match(el('#android-device-status').textContent,/82 phút tới 20%/);
+  ctx.api=originalApi;
   await el('#android-cancel-pair').onclick();assert.equal(el('#android-pair-qr').hidden,true);assert(calls.some(x=>x.endsWith('/pairing:DELETE')));
   const before=calls.length;el('#android-server').value='http://192.168.1.20';await el('#android-pair').onclick();assert.equal(calls.length,before,'HTTP must not generate a pairing code');
   el('#android-server').value='https://localhost';await el('#android-pair').onclick();assert.equal(calls.length,before,'localhost is not a phone server');

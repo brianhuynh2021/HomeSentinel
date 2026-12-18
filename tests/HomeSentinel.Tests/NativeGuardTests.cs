@@ -3,6 +3,12 @@ using Xunit;
 
 public class NativeGuardTests {
  [Fact] public void HeartbeatRejectsInventedOrInconsistentStates() {
+  Assert.False(NativeHeartbeat.Valid(new("waiting",null,false,null,60)));
+  Assert.False(NativeHeartbeat.Valid(new("waiting",null,false,50,-1)));
+  Assert.False(NativeHeartbeat.Valid(new("stopped",null,false,50,60)));
+  Assert.True(NativeHeartbeat.Valid(new("waiting",null,false,50)));
+  Assert.False(NativeHeartbeat.Valid(new("waiting",0,false,50)));
+  Assert.False(NativeHeartbeat.Valid(new("waiting",null,true,50)));
   Assert.True(NativeHeartbeat.Valid(new("watching", 2, true, 50)));
   Assert.True(NativeHeartbeat.Valid(new("stopped", null, false, null)));
   Assert.False(NativeHeartbeat.Valid(new("watching", null, false, 50)));
@@ -46,6 +52,21 @@ public class NativeGuardTests {
    await store.Heartbeat(device,new("stopped",null,false,42));await store.Sweep();
    await using(var c=await db.Open()) {await using var q=new NpgsqlCommand("SELECT count(*) FROM tenant_home_alerts WHERE tenant_id='a'",c);Assert.Equal(1L,await q.ExecuteScalarAsync());}
 
+   await store.Heartbeat(device,new("waiting",null,false,41,95));
+   var standby=Assert.Single(await store.Devices("a"));
+   Assert.True(standby.Online);
+   Assert.Null(standby.LastFrame);
+   Assert.Equal(95,standby.ReserveMinutes);
+   await store.Sweep();
+   await using(var c=await db.Open()) {
+    await using var count=new NpgsqlCommand("SELECT count(*) FROM tenant_home_alerts WHERE tenant_id='a'",c);
+    Assert.Equal(1L,await count.ExecuteScalarAsync());
+    await using var age=new NpgsqlCommand("UPDATE guard_device_live SET last_seen=now()-interval '3 minutes'",c);
+    await age.ExecuteNonQueryAsync();
+    Assert.False(Assert.Single(await store.Devices("a")).Online);
+    await Task.WhenAll(store.Sweep(),store.Sweep());
+    Assert.Equal(2L,await count.ExecuteScalarAsync());
+   }
    var id=Guid.NewGuid().ToString();var digest=new byte[32];
    Assert.Null(await store.Reserve(device,id,digest));
    var replay=await store.Reserve(device,id,digest);Assert.Equal("sending",replay!.State);Assert.True(replay.SameContent);

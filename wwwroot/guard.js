@@ -6,6 +6,7 @@ let guardStarted=0, guardLastHeartbeat=0, guardStallSince=0;
 let guardGeneration=0;
 let guardRecipients=[], guardMailReady=false;
 let guardStarting=false, guardPersonModel=null;
+let guardPresence=createPresenceDetector();
 let guardPersonPresent=false, guardPersonAlerted=false, guardPersonLastSeen=0;
 let guardLastPersonPhoto=0, guardLastPersonMovement=0;
 let guardScheduleEnabled=false, guardScheduleTimer=null;
@@ -25,8 +26,12 @@ function renderGuardControls() {
   badge.textContent=state==='alarm'?'Đang báo động':state==='armed'?'Đang canh phòng':state==='busy'?'Đang bật…':'Chưa bật';
   $('#guard-shortcut-label').textContent=badge.textContent;
   $('#guard-preview-state').textContent=state==='armed'?'Trực tiếp':state==='alarm'?'Có cảnh báo':state==='busy'?'Đang mở…':'Chưa bật';
-  action.textContent=guardArmed?'Dừng canh phòng':guardSoundTimer?'Tắt còi':guardStarting?'Đang bật…':'Bật canh phòng';
-  action.disabled=guardStarting;
+  const emailReady=guardMailReady && guardRecipients.length>0;
+  $('#protect-now').hidden=guardArmed||guardStarting||!!guardSoundTimer||guardScheduleEnabled;
+  $('#guard-arm').hidden=guardArmed||!emailReady;
+  action.textContent=guardArmed?'Dừng canh phòng':guardSoundTimer?'Tắt còi':guardStarting?'Đang bật…':'Bật camera';
+  action.disabled=guardStarting || (guardScheduleEnabled && !guardArmed);
+  $('#proof-choice').hidden=$('#protect-now').hidden || currentRole!=='owner' || $('#overnight')?.checked;
 }
 
 function guardStatus(message,success=false) {
@@ -40,7 +45,7 @@ async function refreshGuardSettings() {
     $('#guard-email').value=guardRecipients.join(', ');
     $('#guard-email-summary').textContent=guardRecipients.length===1?guardRecipients[0]:guardRecipients.length?guardRecipients.length+' email đã lưu':'Chưa có email';
     $('#guard-settings-form').querySelector('button').disabled=currentRole!=='owner';
-    if(!guardArmed)guardStatus(!guardMailReady?'Máy chủ chưa sẵn sàng gửi email. Hãy kiểm tra cấu hình email gửi.':guardRecipients.length?'Sẵn sàng bật canh phòng.':'Hãy lưu email nhận cảnh báo.');
+    if(!guardArmed)guardStatus(currentRole==='owner'?'Giữ màn hình mở khi canh · Phiên đăng nhập 15 phút':'Canh tại chỗ · Không gửi hình ảnh');
   } catch(err) {$('#guard-email-summary').textContent='Không tải được';guardStatus(err.message||'Không tải được cấu hình email.');}
 }
 $('#guard-settings-form').addEventListener('submit',async event=>{
@@ -102,7 +107,7 @@ $('#guard-shortcut-action').onclick=()=>{
   if(guardStarting)return;
   if(guardArmed)disarmGuard();
   else if(guardSoundTimer)silenceGuard();
-  else $('#guard-arm').click();
+  else $('#protect-now').click();
 };
 
 async function triggerGuard(reason,photo) {
@@ -154,10 +159,17 @@ async function guardSample() {
     const photo=await new Promise(resolve=>photoCanvas.toBlob(resolve,'image/jpeg',.7));
     if(!photo || !guardArmed || generation!==guardGeneration)return;
     guardLastPhoto=photo;
-    const predictions=await guardPersonModel.detect(photoCanvas, 20, .4);
+    const people=await detectPeople(guardPersonModel,photoCanvas);
     if(!guardArmed || generation!==guardGeneration)return;
-    const people=predictions.filter(item=>item.class==='person' && item.score>=.4 && Array.isArray(item.bbox));
     const person=people.length>0;
+    const durationSeconds=guardPresence(person,performance.now());
+    if(durationSeconds) {
+      const event={eventId:crypto.randomUUID(),cameraId:$('#guard-zone').value,type:'person_lingering',
+        occurredAt:new Date().toISOString(),durationSeconds,plate:null};
+      post('/api/gateway/events?live=1',event).catch(()=>{
+        if(generation===guardGeneration)guardStatus('Không gửi được sự kiện người ở lâu. Kiểm tra kết nối.');
+      });
+    }
     const now=Date.now();
     if(person) {
       guardPersonPresent=true;guardPersonLastSeen=now;
@@ -193,6 +205,7 @@ async function guardSample() {
   finally {guardSampling=false;}
 }
 
+// Motion-only phones and the dashboard don't need the person detector.
 async function startGuardCamera() {
   const button=$('#guard-arm');
   if(guardStarting || guardArmed)return false;
@@ -204,10 +217,8 @@ async function startGuardCamera() {
     silenceGuard();
     disablePhoneSchedule();stopPhoneCamera();
     guardStatus('Đang tải bộ nhận diện người…');
-    if(!guardPersonModel) {
-      if(!window.cocoSsd)throw new Error('Không tải được bộ nhận diện người. Kiểm tra kết nối rồi thử lại.');
-      guardPersonModel=await window.cocoSsd.load({base:'lite_mobilenet_v2',modelUrl:'/vendor/person/model.json'});
-    }
+    guardPersonModel=await getPersonDetector();
+    guardPresence=createPresenceDetector();
     if(generation!==guardGeneration || document.hidden || $('#view-home').hidden)return false;
     const Audio=window.AudioContext||window.webkitAudioContext;
     if(!Audio)throw new Error('Trình duyệt không hỗ trợ phát còi.');
@@ -227,7 +238,7 @@ async function startGuardCamera() {
   } catch(err){guardArmed=false;stopGuardStream();guardStatus(err.message||'Không bật được camera.');return false;}
   finally {guardStarting=false;button.disabled=false;renderGuardControls();}
 }
-$('#guard-arm').onclick=()=>{if(guardScheduleEnabled)disableGuardSchedule();return startGuardCamera();};
+$('#guard-arm').onclick=()=>{if($('#cam-options'))$('#cam-options').open=false;if(guardScheduleEnabled)disableGuardSchedule();return startGuardCamera();};
 
 function withinGuardSchedule(at=new Date()) {
   const start=$('#guard-schedule-start').value,end=$('#guard-schedule-end').value;
@@ -242,6 +253,7 @@ function disableGuardSchedule(message='Lịch đã tắt.') {
   $('#guard-schedule-enable').hidden=false;$('#guard-schedule-disable').hidden=true;
   $('#guard-schedule').dataset.enabled='false';$('#guard-schedule-state').textContent='Chưa bật lịch';
   $('#guard-schedule-status').textContent=message;
+  renderGuardControls();
 }
 async function checkGuardSchedule() {
   if(!guardScheduleEnabled)return;
@@ -273,7 +285,7 @@ $('#guard-schedule-enable').onclick=async()=>{
       const probe=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'user'}},audio:false});
       probe.getTracks().forEach(track=>track.stop());
     }
-    guardScheduleEnabled=true;$('#guard-schedule-enable').hidden=true;$('#guard-schedule-disable').hidden=false;
+    guardScheduleEnabled=true;renderGuardControls();$('#guard-schedule-enable').hidden=true;$('#guard-schedule-disable').hidden=false;
     $('#guard-schedule').dataset.enabled='true';$('#guard-schedule-state').textContent='Lịch đang bật';
     guardScheduleTimer=setInterval(checkGuardSchedule,10000);
     await checkGuardSchedule();
@@ -293,6 +305,5 @@ $('#guard-test-siren').onclick=async()=>{
   $('#guard-settings-status').textContent='Đã phát còi thử một lần.';
 };
 document.addEventListener('visibilitychange',()=>{if(document.hidden)guardLost();else checkGuardSchedule();});
-document.querySelectorAll('.nav').forEach(button=>button.addEventListener('click',()=>{if(button.dataset.view!=='home')guardLost();else checkGuardSchedule();}));
 $('#guard-zone').addEventListener('change',()=>{guardPrevious=null;});
-refreshGuardSettings();
+if(typeof startSignedIn==='undefined'||startSignedIn)refreshGuardSettings();

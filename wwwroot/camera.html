@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0c1527">
+  <meta name="referrer" content="no-referrer">
+  <title>Camera nhanh · HomeSentinel</title>
+  <link rel="stylesheet" href="/style.css?v=33">
+  <link rel="stylesheet" href="/camera.css?v=7">
+  <script src="/placement.js?v=3" defer></script>
+  <script src="/person.js?v=1" defer></script>
+  <script src="/night.js?v=5" defer></script>
+  <script src="/capture.js?v=2" defer></script>
+  <script src="/laptop.js?v=1" defer></script>
+  <script src="/camera.js?v=7" defer></script>
+</head>
+<body data-phase="off">
+  <header>
+    <a class="brand" href="/">
+      <svg viewBox="0 0 36 40" aria-hidden="true"><path fill="currentColor" d="M18 0 35 6v12q0 14-17 22Q1 32 1 18V6Z"/><path fill="#132447" d="m8 17 10-8 10 8v10h-7v-7h-6v7H8Z"/></svg>
+      HomeSentinel
+    </a>
+    <a class="home" href="/">Về trang chính</a>
+  </header>
+  <main>
+    <section class="monitor" aria-label="Khung hình">
+      <div class="screen">
+        <div id="illustration"><span>Ảnh minh họa</span></div>
+        <div id="frame" hidden>
+          <video id="video" autoplay muted playsinline></video>
+          <div id="selection" aria-hidden="true"></div>
+          <div id="asset-box" aria-hidden="true" hidden><span>Tài sản</span></div>
+        </div>
+        <span id="badge">Chưa mở camera</span>
+        <button id="flip" type="button" aria-label="Đổi camera" title="Đổi camera" hidden>
+          <svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M20 10A8 8 0 0 0 6 6L3 9m0-5v5h5M4 14a8 8 0 0 0 14 4l3-3m0 5v-5h-5"/></svg>
+        </button>
+        <div id="resting" hidden>
+          <svg class="sleep-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M21 13a9 9 0 1 1-10-10 7 7 0 0 0 10 10Z"/>
+          </svg>
+          <strong id="next-check"></strong>
+        </div>
+        <span id="countdown" hidden></span>
+      </div>
+      <div id="zone-tools" hidden>
+        <div role="group" aria-label="Chọn lớp để vẽ">
+          <button type="button" id="edit-watch" aria-pressed="true">Vùng canh</button>
+          <button type="button" id="edit-asset" aria-pressed="false">Vùng tài sản</button>
+          <button type="button" id="clear-asset" hidden>Xóa tài sản</button>
+        </div>
+        <p id="zone-tip">Kéo trên hình để chọn vùng canh. Phần bên ngoài được bỏ qua khi đo chuyển động.</p>
+      </div>
+      <div id="walk-test" hidden aria-label="Đi thử từ trái qua phải trong vùng chọn">
+        <span id="walk-left">Trái</span><span id="walk-middle">Giữa</span><span id="walk-right">Phải</span>
+      </div>
+      <div class="diagnostics" hidden>
+        <span>Ánh sáng<strong id="light">Đang đo…</strong></span>
+        <span>Vùng canh<button id="reset" type="button">Toàn khung</button></span>
+        <span>Chuyển động<strong id="activity">Đang đo…</strong></span>
+      </div>
+    </section>
+    <section class="controls">
+      <div id="mode">Camera tại chỗ</div>
+      <h1 id="title">Camera máy này</h1>
+      <p id="guide">Đặt máy cố định. Camera bắt đầu canh sau 5 giây.</p>
+      <p id="destination">Canh tại chỗ, không cần đăng nhập.</p>
+      <section id="watch-panel" aria-label="Hoạt động gần đây" hidden>
+        <div class="watch-head"><strong>Hoạt động gần đây</strong><span id="watch-battery"></span></div>
+        <ol id="watch-timeline"></ol>
+        <p id="capture-state" role="status"></p>
+      </section>
+      <div id="power-settings" hidden>
+        <label for="power">Khi nào mở camera?</label>
+        <select id="power">
+          <option value="event">Chỉ khi có tín hiệu</option>
+          <option value="balanced" selected>Cân bằng</option>
+          <option value="continuous">Liên tục</option>
+        </select>
+        <p id="power-hint"></p>
+      </div>
+      <details id="night-settings" hidden>
+        <summary>Cảm biến và đèn <span id="night-label">Tắt</span></summary>
+        <label><input id="night-toggle" type="checkbox"> Kiểm tra khi ánh sáng tăng lúc camera mở</label>
+        <label><input id="night-torch" type="checkbox"> Bật đèn máy 5 giây khi có dấu hiệu</label>
+        <p id="torch-guide"></p>
+        <button id="try-light" type="button">Thử đèn 5 giây</button>
+        <label id="link-choice" hidden><input id="night-link" type="checkbox"> Nhận kích hoạt từ cảm biến cùng khu vực</label>
+        <label><input id="night-mic" type="checkbox"> Dùng micro phát hiện tiếng động đột ngột</label>
+        <p>Chỉ đo mức âm tại máy, không ghi âm. Trong bóng tối hoàn toàn cần tín hiệu khác hoặc đèn cảm ứng.</p>
+        <label><input id="night-ai" type="checkbox"> Kiểm tra người bằng AI trên máy</label>
+        <p>AI tải khi chọn. Máy chỉ phân tích hình trong vùng canh.</p>
+      </details>
+      <p id="night-info" role="status"></p>
+      <label id="save-choice" hidden><input type="checkbox" id="capture-enabled"> Gửi ảnh và clip sự kiện về nhà nếu được cấp quyền · 24 giờ</label>
+      <label id="audio-choice"><input type="checkbox" id="sound" checked> Phát tiếng báo trên máy này</label>
+      <label id="preview-choice"><input type="checkbox" id="preview-first"> Chỉnh góc và vùng canh trước</label>
+      <button class="primary" id="protect" type="button">Bật camera</button>
+      <button class="primary" id="arm" type="button" hidden>Bắt đầu canh</button>
+      <button id="check-now" class="primary" type="button" hidden>Xem trực tiếp · 15 giây</button>
+      <div id="laptop-tools" hidden>
+        <p id="laptop-link" role="status"></p>
+        <button id="alarm-test" type="button">Thử còi</button>
+        <button id="alarm-off" type="button" hidden>Tắt còi</button>
+        <p id="alarm-info" role="status"></p>
+        <details id="local-photos">
+          <summary>Ảnh trên laptop</summary>
+          <p>Lưu tối đa 12 ảnh sự kiện trong 24 giờ ở trình duyệt này. Mật khẩu riêng để mã hóa và xem ảnh. Không thể khôi phục nếu quên.</p>
+          <input type="password" id="album-key" placeholder="Mật khẩu ảnh · ít nhất 10 ký tự" autocomplete="new-password" aria-label="Mật khẩu ảnh">
+          <button type="button" id="album-save">Bật lưu ảnh</button>
+          <button type="button" id="album-open">Xem ảnh đã lưu</button>
+          <p id="album-info" role="status"></p>
+          <div id="album-list"></div>
+        </details>
+      </div>
+      <button id="stop" type="button" hidden>Tắt camera</button>
+      <p id="status" role="status"></p>
+      <p id="wake"></p>
+      <p class="privacy">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3.5 5v6q0 7 8.5 11 8.5-4 8.5-11V5ZM8.5 12l2.5 2.5 5-5"/></svg>
+        <span id="privacy-text">Không lưu ảnh, không ghi video</span>
+      </p>
+    </section>
+  </main>
+</body>
+</html>

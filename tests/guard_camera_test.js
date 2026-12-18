@@ -30,6 +30,9 @@ const context=vm.createContext({$:el,document,window:{AudioContext,cocoSsd:{load
   post:async(path,payload)=>{events.push({path,payload});},trackJourney(){},refreshHome(){},loadIncidents(){},
   disablePhoneSchedule(){},stopPhoneCamera(){},setTimeout(){},setInterval:()=>1,clearInterval(){},
   Date:class extends Date {constructor(...args){super(...(args.length?args:[2026,11,5,12,0]));}static now(){return now;}},Blob,crypto:{randomUUID:()=>String(events.length+1)}});
+context.performance={now:()=>now};
+vm.runInContext(fs.readFileSync('wwwroot/detection.js','utf8'),context);
+vm.runInContext(fs.readFileSync('wwwroot/person.js','utf8'),context);
 vm.runInContext(fs.readFileSync('wwwroot/guard.js','utf8'),context);
 visibilityObserver.callback([{isIntersecting:true}]);
 assert.equal(el('#guard-shortcut').hidden,true,'quick action should not duplicate visible controls');
@@ -71,6 +74,12 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   person=false;now+=6000;await vm.runInContext('guardSample()',context);await tick();
   person=true;now+=1000;await vm.runInContext('guardSample()',context);await tick();
   assert.equal(mail.length,5,'a new appearance after absence should alert');
+  for(let i=0;i<65;i++){now+=1000;await vm.runInContext('guardSample()',context);}
+  const linger=events.filter(e=>e.payload.type==='person_lingering');
+  assert.equal(linger.length,1);
+  assert.equal(linger[0].payload.durationSeconds,60);
+  assert.equal(linger[0].payload.cameraId,'gate');
+  assert.equal(mail.length,5,'lingering should not send extra email');
   el('#guard-shortcut-action').onclick();assert.equal(el('#guard-silence').hidden,true);
   assert.equal(el('#guard-state-badge').dataset.state,'off');
   track.listeners.ended();await tick();assert.equal(mail.length,5);

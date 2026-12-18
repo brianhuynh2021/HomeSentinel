@@ -5,12 +5,16 @@ final class GuardPolicy {
     static final long ALERT_GAP_MS = 30_000;
     private long lastSeen = -1, lastAlert = -1;
     private int consecutive;
+    void resetFrames(){lastSeen=-1;consecutive=0;}
     boolean shouldAlert(boolean person, long now) {
         if (!person) { if (lastSeen < 0 || now - lastSeen > 5_000) consecutive = 0; return false; }
         if (lastSeen < 0 || now - lastSeen > 3_000) consecutive = 0;
         lastSeen = now;
         consecutive++;
-        if (consecutive < 2 || (lastAlert >= 0 && now - lastAlert < ALERT_GAP_MS)) return false;
+        return consecutive >= 2 && confirmed(now);
+    }
+    boolean confirmed(long now) {
+        if (lastAlert >= 0 && now - lastAlert < ALERT_GAP_MS) return false;
         lastAlert = now;
         return true;
     }

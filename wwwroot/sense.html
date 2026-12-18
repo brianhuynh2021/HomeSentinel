@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0c1527">
+  <meta name="referrer" content="no-referrer">
+  <title>Cảm biến nhanh · HomeSentinel</title>
+  <link rel="stylesheet" href="/style.css?v=33">
+  <link rel="stylesheet" href="/camera.css?v=7">
+  <script src="/detection.js?v=1" defer></script>
+  <script src="/sense.js?v=1" defer></script>
+  <script src="/sensor.js?v=2" defer></script>
+</head>
+<body>
+  <header><a class="brand" href="/">HomeSentinel</a><a class="home" href="/">Về trang chính</a></header>
+  <main id="sense-main">
+    <section class="controls">
+      <div id="mode">Cảm biến nhanh</div>
+      <h1>Gắn máy vào cửa hoặc xe.</h1>
+      <p id="guide">Cố định điện thoại trước khi bật. Máy chỉ gửi tín hiệu hoạt động và tác động trong khu vực đã ghép. Cảm biến mới sẽ thay thế cảm biến nhanh cũ.</p>
+      <div id="sensor-panel">
+        <label for="sensor-mode">Vị trí đặt máy</label>
+        <select id="sensor-mode"><option value="door">Cửa · rung nhiều lần</option><option value="vehicle">Xe · bị nghiêng hoặc dịch chuyển</option></select>
+        <select id="sensor-zone" hidden aria-label="Khu vực"><option value="front">Sân trước</option><option value="gate">Cổng và trước nhà</option><option value="back">Sau nhà</option></select>
+        <meter id="sensor-level" min="0" max="1" value="0" aria-label="Mức rung"></meter>
+        <p id="sensor-status" role="status"></p>
+        <button class="primary" id="sensor-start" type="button">Liên kết và bật cảm biến</button>
+        <button id="sensor-stop" type="button" hidden>Dừng cảm biến</button>
+        <p id="sensor-result" role="status"></p>
+      </div>
+      <p id="destination">Giữ trang hiển thị. Để bật đèn khi có rung, chọn cùng khu vực trên camera khác và bật chế độ canh đêm liên kết.</p>
+    </section>
+  </main>
+</body>
+</html>

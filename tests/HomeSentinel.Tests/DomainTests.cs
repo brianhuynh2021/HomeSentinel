@@ -22,6 +22,16 @@ public class DomainTests {
   Assert.True(HomeRules.ShouldAlert(Event("motion_detected"),Rule()));
   Assert.False(HomeRules.ShouldAlert(Event("vehicle_detected_synthetic"),Rule()));
  }
+ [Theory]
+ [InlineData("door_vibration")] [InlineData("vehicle_movement")] [InlineData("person_lingering")]
+ public void PhysicalSignalsHaveIndependentRulesAndDescriptiveAlerts(string type) {
+  var e=Event(type,60);
+  Assert.True(HomeSecurity.Valid(e));
+  Assert.True(HomeRules.ShouldAlert(e,Rule() with {MotionEnabled=false}));
+  Assert.False(HomeRules.ShouldAlert(e,Rule() with {SensorEnabled=false,LingeringEnabled=false}));
+  Assert.False(HomeSecurity.Valid(e with {TenantId=null}));
+  if(type=="person_lingering")Assert.False(HomeSecurity.Valid(e with {DurationSeconds=59}));
+ }
  [Fact] public void CacheKeysAreTenantScopedAndUnambiguous() {
   Assert.NotEqual(VehicleCacheKey.For("ab","c"),VehicleCacheKey.For("a","bc"));
   Assert.NotEqual(VehicleCacheKey.For("tenant-1","id"),VehicleCacheKey.For("tenant-2","id"));

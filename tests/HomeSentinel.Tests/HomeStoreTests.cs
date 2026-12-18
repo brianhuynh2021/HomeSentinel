@@ -44,6 +44,24 @@ public class HomeStoreTests {
    await home.CheckOffline();await home.CheckOffline();
    var offline=(await home.Snapshot("local-demo")).Alerts.Where(x=>x.Title=="Camera mất kết nối").ToList();Assert.Single(offline);
    Assert.Empty((await home.Snapshot("second-home")).Alerts);
+   // A door sensor at the camera location must not mask a stale camera.
+   var before=(await home.Snapshot("local-demo")).Cameras.Single(x=>x.Id=="front").LastSeen;
+   foreach(var type in new[]{"door_vibration","vehicle_movement"}) {
+    var signal=Person(type,0) with {Type=type,OccurredAt=when.AddDays(1)};
+    await home.Process(signal);await home.Process(signal with {EventId=type+"-again"});
+    Assert.Equal(2,(await home.Incidents("local-demo","front",type,null,null)).Items.Count);
+   }
+   Assert.Equal(before,(await home.Snapshot("local-demo")).Cameras.Single(x=>x.Id=="front").LastSeen);
+   await home.Process(Person("person",60) with {Type="person_lingering"});
+   var signalAlerts=(await home.Snapshot("local-demo")).Alerts;
+   Assert.Single(signalAlerts,a=>a.Title=="Cửa rung nhiều lần");
+   Assert.Single(signalAlerts,a=>a.Title=="Cảm biến trên xe dịch chuyển");
+   Assert.Single(signalAlerts,a=>a.Title=="Có người trong khung hình lâu");
+   var disabled=rule with {SensorEnabled=false,LingeringEnabled=false};
+   await home.UpdateRule("second-home",disabled);
+   await home.Process(Person("test-disabled",60) with {Type="person_lingering",TenantId="second-home"});
+   var other=await home.Snapshot("second-home");
+   Assert.Equal(disabled,other.Rule);Assert.Empty(other.Alerts);Assert.Single(other.Incidents);
    var invalid=new HomeEvent("missing-camera","does-not-exist","heartbeat",when,0,null,"local-demo");
    await Assert.ThrowsAsync<PostgresException>(()=>home.Process(invalid));
    Assert.Null(await db.EventStatus("local-demo",invalid.EventId));
