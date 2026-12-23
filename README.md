@@ -1,3 +1,9 @@
+![HomeSentinel. Camera events through a durable .NET gateway, Kafka, and PostgreSQL. Local demo.](docs/overview.png)
+
+- [Architecture](docs/architecture.md)
+- [Vietnamese walkthrough](docs/architecture-walkthrough-vi.md)
+- [System design questions](docs/system-design-interview-vi.md)
+
 # HomeSentinel — camera event processing demo
 
 A home security portfolio demo focused on camera events, a durable .NET gateway, Apache Kafka, a .NET worker and PostgreSQL. The browser can detect motion, prolonged human presence and movement of a mounted phone. The optional browser guard emails alert photos. Vehicle classification and person-near-vehicle events are simulated. This is not a certified alarm system or a theft detector.
