@@ -7,7 +7,7 @@
     <meta name="description" content="Theo dõi sự kiện camera tại nhà" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icons/icon.svg?v=2" type="image/svg+xml" />
-    <link rel="stylesheet" href="/style.css?v=33" />
+    <link rel="stylesheet" href="/style.css?v=36" />
     <title>HomeSentinel — An ninh tại nhà</title>
   </head>
   <body class="guest" data-page="home">
@@ -79,6 +79,10 @@
             <svg class="icon" aria-hidden="true"><use href="#i-bell" /></svg>
             Cảnh báo
             <span id="home-alert-count" hidden></span>
+          </a>
+          <a href="#nhan">
+            <svg class="icon" aria-hidden="true"><use href="#i-user" /></svg>
+            Người nhận
           </a>
         </nav>
         <div class="guard-shortcut" id="guard-shortcut" data-state="off" aria-label="Điều khiển canh phòng" hidden>
@@ -600,7 +604,10 @@
                     <span id="journey-local">1 · Lưu tại gateway</span>
                     <span id="journey-broker">2 · Kafka nhận</span>
                     <span id="journey-worker">3 · Worker xử lý</span>
+                    <span id="journey-receiver">4 · Người nhận thấy</span>
                   </div>
+                  <p id="journey-receiver-note"></p>
+                  <a id="journey-open-receiver" href="#nhan">Mở trang người nhận</a>
                   <small id="journey-id"></small>
                 </div>
               </form>
@@ -635,6 +642,17 @@
             </div>
           </div>
         </details>
+        <section id="receiver">
+          <div class="row section-head">
+            <h2>Người nhận</h2>
+          </div>
+          <div class="card home-card">
+            <p>Một tin cho một việc. Camera mất kết nối chỉ hiện một lần mỗi khu vực, xếp sau tin có việc. Bấm <strong>Xem</strong> để mở đúng chỗ.</p>
+            <button class="secondary" id="receiver-notify" type="button">Bật thông báo trên máy này</button>
+            <p id="receiver-status" class="status-message" role="status"></p>
+            <div id="receiver-list" aria-live="polite"></div>
+          </div>
+        </section>
         <button id="install-app" hidden>Cài ứng dụng</button>
       </section>
     </main>
@@ -713,7 +731,7 @@
     <script src="/vendor/qrcode.js" defer></script>
     <script src="/detection.js?v=1" defer></script>
     <script src="/person.js?v=1" defer></script>
-    <script src="/app.js?v=35" defer></script>
+    <script src="/app.js?v=38" defer></script>
     <script src="/evidence.js?v=3" defer></script>
     <script src="/guard.js?v=16" defer></script>
     <script src="/sensor.js?v=2" defer></script>

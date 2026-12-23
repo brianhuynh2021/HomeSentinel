@@ -41,9 +41,9 @@ function request(url, mode='cors', method='GET') {
   self.clients.openWindow=async url=>{opened=url;};
   handlers.notificationclick({notification:{close(){}},waitUntil(p){clicked=p;}});
   await clicked;
-  assert.equal(opened,'/#demo-results');
+  assert.equal(opened,'/#nhan');
   await lifecycle('install');
-  assert(entries.has('/') && entries.has('/app.js?v=35') && entries.has('/guard.js?v=16') && entries.has('/style.css?v=33') && entries.has('/icons/icon-512.png?v=2'));
+  assert(entries.has('/') && entries.has('/app.js?v=38') && entries.has('/guard.js?v=16') && entries.has('/style.css?v=36') && entries.has('/icons/icon-512.png?v=2'));
   const html = fs.readFileSync(path.join(__dirname, '../wwwroot/index.html'), 'utf8');
   for (const page of [html,fs.readFileSync(path.join(__dirname,'../wwwroot/camera.html'),'utf8')]) {
     const ids=[...page.matchAll(/\bid="([^"]+)"/g)].map(x=>x[1]);
@@ -73,7 +73,7 @@ function request(url, mode='cors', method='GET') {
   assert(entries.has('/night.js?v=5') && entries.has('/person.js?v=1') && entries.has('/sense.js?v=1'));
   assert.equal(request('http://localhost:8080/api/guard/device/night'),undefined);
   assert(entries.has('/camera.js?v=7') && entries.has('/placement.js?v=3') && entries.has('/camera.css?v=7'));
-  assert.equal(await request('http://localhost:8080/app.js?v=35'), 'cached:/app.js?v=35');
+  assert.equal(await request('http://localhost:8080/app.js?v=38'), 'cached:/app.js?v=38');
   assert.equal(request('http://localhost:8080/api/home'), undefined, 'private API should not be cached');
   assert.equal(request('http://localhost:8080/api/events', 'cors', 'POST'), undefined, 'writes should pass through');
   assert.equal(request('https://other.example/app.js'), undefined, 'other origins should pass through');

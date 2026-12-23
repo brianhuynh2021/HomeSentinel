@@ -147,6 +147,7 @@ fieldset{border:0;padding:0;margin:0}
 .home-card h2,.gateway-card h2{font-size:18px;margin-bottom:4px}
 .home-layout p,.demo-workflow p{font-size:13px}
 .home-alert,.event-row{display:flex;gap:12px;padding:16px 0;border-bottom:1px solid var(--line)}
+.home-alert-focus{outline:2px solid var(--blue);border-radius:12px;padding-left:8px;padding-right:8px}
 .home-alert:last-child,.event-row:last-child{border:0;padding-bottom:0}
 .home-actions,.empty-home,.status-message:not(:empty),#incident-more{margin-top:12px}
 .alert-symbol{flex:none;background:#fff0dc;color:#ae5908;padding:4px 12px;border-radius:10px;height:fit-content;font-weight:700}
@@ -166,7 +167,21 @@ input[type=checkbox]{accent-color:var(--blue);width:17px;height:17px;flex:none}
 .gateway-metrics strong,.journey-steps span{display:block;overflow-wrap:anywhere}
 .gateway-heading button,.journey-steps{margin:15px 0}
 .gateway-note,.journey-steps span{margin-top:10px}
+.journey-steps{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.journey-steps span{margin-top:0}
 .journey-steps .done{background:#e3f9ef;color:var(--green)}
+.journey-steps .noted{background:#fff4dd;color:#874408}
+#journey-receiver-note:not(:empty){margin:0 0 8px}
+#journey-open-receiver{display:inline-block;margin-top:8px}
+#receiver{margin:clamp(24px,6vh,76px) auto 40px;max-width:720px}
+#receiver .card p{line-height:1.55}
+#receiver-list{margin-top:4px}
+.receiver-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.receiver-row:last-child{border-bottom:0;padding-bottom:0}
+.receiver-row div{min-width:0;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline}
+.receiver-row small{flex-basis:100%;font-size:13px}
+.receiver-row time{font-size:13px;color:#66758c}
+.receiver-row button{flex:none}
 #journey-id{overflow-wrap:anywhere}
 #journey-state{display:block;color:var(--blue)}
 
@@ -357,9 +372,10 @@ body:has(#guard-video:not([hidden]),#phone-video:not([hidden]),#sensor-stop:not(
 #proof-list :is(video,img){position:static;display:block;height:auto;background:#0c1527;max-height:340px;width:100%;object-fit:contain;border-radius:10px;margin-top:14px}
 
 /* Keep the current device independent of multi-device setup. */
-.guest :is(nav,.profile,#devices,#demo-results,#demo-tools,#install-app),
+.guest :is(nav,.profile,#devices,#demo-results,#demo-tools,#receiver,#install-app),
 body:not([data-page=devices]) #devices,
 body:not([data-page=alerts]) :is(#demo-results,#demo-tools),
+body:not([data-page=receiver]) #receiver,
 body:not(.guest):not([data-page=home]) #guard-panel:not(:has(#guard-video:not([hidden]))),
 #guard-shortcut[data-state=off]{display:none}
 .guest .account-button{margin-left:auto}

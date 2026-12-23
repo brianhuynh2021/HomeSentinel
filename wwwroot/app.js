@@ -81,6 +81,8 @@ const homeTypes={
   person_lingering:'Có người trong khung hình lâu',
   person_near_vehicle:'Người gần xe',unknown_vehicle:'Xe chưa nhận diện',vehicle_departed:'Xe rời khu vực',motion_detected:'Chuyển động',vehicle_detected_synthetic:'Phát hiện xe giả lập',heartbeat:'Heartbeat'};
 let homeSnapshot; let knownHomeAlertIds=null; let notificationsEnabled=false;
+try{notificationsEnabled=sessionStorage.getItem('homesentinel-notify')==='1' && typeof Notification!=='undefined' && Notification.permission==='granted';}catch{}
+const receiverZones={'Sân trước':'front','Cổng và trước nhà':'gate','Sau nhà':'back'};
 let lastHomeUpdate = null; let homeRequestSequence = 0;
 let cameraRenderKey=null, alertRenderKey=null;
 // Use one tenant-scoped snapshot, independent of the user's history filters.
@@ -151,13 +153,18 @@ function updateMotionWarning(snapshot) {
   wasMultiZone = multi;
 }
 
-function notifyHome(title, body) {
-  if (!notificationsEnabled || Notification.permission !== 'granted') return;
-  try { new Notification('HomeSentinel · ' + title, {body}); }
+function notifyHome(title, body, tag) {
+  if (!notificationsEnabled || typeof Notification==='undefined' || Notification.permission !== 'granted') return;
+  try {
+    const note=new Notification('HomeSentinel · ' + title, {body, tag: tag || 'hs-home'});
+    note.onclick=()=>{window.focus(); if(location.hash!=='#nhan')location.hash='#nhan';};
+  }
   catch {
     notificationsEnabled=false;
+    try{sessionStorage.removeItem('homesentinel-notify');}catch{}
     $('#home-notifications').textContent='Bật thông báo';
-    $('#notification-status').textContent='Không thể hiện thông báo hệ thống. Hãy theo dõi cảnh báo trên trang này.';
+    const receiverButton=$('#receiver-notify'); if(receiverButton)receiverButton.textContent='Bật thông báo trên máy này';
+    $('#notification-status').textContent='Không thể hiện thông báo hệ thống. Hãy theo dõi tin trên trang Người nhận.';
   }
 }
 
@@ -226,7 +233,7 @@ async function refreshHome(updateRule = false) {
     const openAlerts = data.alerts.filter((a) => a.status === 'open');
     if (knownHomeAlertIds)
       for (const alert of openAlerts)
-        if (!knownHomeAlertIds.has(alert.id)) notifyHome(alert.title, alert.zone + ' · Mở ứng dụng để kiểm tra.');
+        if (!knownHomeAlertIds.has(alert.id)) notifyHome(alert.title, alert.zone + ' · ' + alert.detail, 'hs-alert-'+alert.id);
     knownHomeAlertIds = new Set(data.alerts.map((a) => a.id));
     $('#home-alert-count').textContent = openAlerts.length;
     $('#home-alert-count').hidden = !openAlerts.length;
@@ -250,6 +257,7 @@ async function refreshHome(updateRule = false) {
               `<article class="home-alert"><div class="alert-symbol">!</div><div class="home-alert-body"><strong>${esc(a.title)}</strong><p>${esc(a.detail)}</p><small>${esc(a.zone)} · ${new Date(a.createdAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</small><div class="home-actions">${a.status === 'open' ? `<button class="row-button" data-home-review="${esc(a.id)}" data-status="reviewed">Đã kiểm tra</button> <button class="row-button" data-home-review="${esc(a.id)}" data-status="normal">Bình thường</button> <button class="row-button" data-home-review="${esc(a.id)}" data-status="suspicious">Đáng ngờ</button> <button class="row-button" data-home-review="${esc(a.id)}" data-status="false_alarm">Báo nhầm</button>` : `<span class="tag">${a.status==='normal'?'Bình thường':a.status==='suspicious'?'Đáng ngờ':a.status === 'reviewed' ? 'Đã kiểm tra' : 'Báo nhầm'}</span>`}</div></div></article>`,
           )
           .join('') || '<p class="empty-home">Chưa có cảnh báo.</p>';
+      renderReceiver(data.alerts);
     }
     if (loadRule) {
       const r = data.rule;
@@ -303,16 +311,24 @@ async function loadIncidents(append = false) {
 for(const selector of ['#incident-camera','#incident-type','#incident-period']) $(selector)?.addEventListener('change',()=>loadIncidents());
 $('#incident-more').onclick=()=>loadIncidents(true);
 $('#home-reload').onclick=()=>(refreshHome(true),loadIncidents());
-$('#home-notifications').onclick=async()=>{const msg=$('#notification-status');if(!('Notification' in window)){msg.textContent='Trình duyệt không hỗ trợ thông báo.';return;}try{const permission=await Notification.requestPermission();notificationsEnabled=permission==='granted';msg.className=notificationsEnabled?'status-message success':'status-message';msg.textContent=notificationsEnabled?'Đã bật thông báo khi trang này đang hiển thị.':'Bạn chưa cho phép thông báo.';if(notificationsEnabled)$('#home-notifications').textContent='Thông báo đã bật';}catch{msg.textContent='Không thể bật thông báo trên trình duyệt này.';}};
+async function enableHomeNotifications(status){if(!('Notification' in window)){status.textContent='Trình duyệt không hỗ trợ thông báo.';return;}try{const permission=await Notification.requestPermission();notificationsEnabled=permission==='granted';try{if(notificationsEnabled)sessionStorage.setItem('homesentinel-notify','1');else sessionStorage.removeItem('homesentinel-notify');}catch{}status.className=notificationsEnabled?'status-message success':'status-message';status.textContent=notificationsEnabled?'Đã bật. Giữ tab Người nhận mở để máy kêu khi bạn đang xem cửa sổ khác.':'Bạn chưa cho phép thông báo.';if(notificationsEnabled){$('#home-notifications').textContent='Thông báo đã bật';const other=$('#receiver-notify');if(other)other.textContent='Thông báo đã bật';}}catch{status.textContent='Không thể bật thông báo trên trình duyệt này.';}}
+$('#home-notifications').onclick=()=>enableHomeNotifications($('#notification-status'));
+$('#receiver-notify').onclick=()=>enableHomeNotifications($('#receiver-status'));
+if(notificationsEnabled){$('#home-notifications').textContent='Thông báo đã bật';const other=$('#receiver-notify');if(other)other.textContent='Thông báo đã bật';}
+function inboxItems(alerts){const open=(alerts||[]).filter(a=>a.status==='open');const seen=new Set();const items=[];for(const alert of open){if(alert.kind==='offline'){if(seen.has(alert.zone))continue;seen.add(alert.zone);}items.push(alert);}const rank=a=>a.kind==='offline'?1:0;items.sort((a,b)=>rank(a)-rank(b)||new Date(b.createdAt)-new Date(a.createdAt));return items;}
+function renderReceiver(alerts){const list=$('#receiver-list');if(!list)return;const items=inboxItems(alerts);list.innerHTML=items.map(a=>{const when=new Date(a.createdAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit'});const detail=a.kind==='offline'?'':`<small>${esc(a.detail)}</small>`;return `<article class="receiver-row"><div><strong>${esc(a.zone)}</strong><span>${esc(a.title)}</span>${detail}<time>${when}</time></div><button class="row-button" type="button" data-open-zone="${esc(a.zone)}" data-open-kind="${esc(a.kind)}" data-open-id="${esc(a.id)}">Xem</button></article>`;}).join('')||'<p class="empty-home">Chưa có tin mới. Khi một khu vực tạo cảnh báo, tin hiện ở đây.</p>';}
+function openReceiverZone(zone, kind, id){const camera=receiverZones[zone];const hasEvent=!!kind && kind!=='offline' && kind!=='heartbeat';if(camera&&$('#incident-camera'))$('#incident-camera').value=camera;if($('#incident-type'))$('#incident-type').value=hasEvent?kind:'';if(location.hash!=='#demo-results')location.hash='#demo-results';else showSection();const pending=loadIncidents();const reveal=()=>{document.querySelectorAll('.home-alert-focus').forEach(node=>node.classList.remove('home-alert-focus'));if(hasEvent){$('#home-events')?.scrollIntoView({block:'start'});return;}const card=id?document.querySelector('[data-home-review="'+CSS.escape(id)+'"]')?.closest('.home-alert'):null;if(card){card.classList.add('home-alert-focus');card.scrollIntoView({block:'center'});}else $('#home-alerts')?.scrollIntoView({block:'start'});if($('#home-events')?.textContent.includes('Không có sự kiện'))$('#incident-message').textContent='Cảnh báo mất tín hiệu không có dòng trong nhật ký. Thẻ cảnh báo ở trên là chỗ ghi nhận.';};if(pending?.then)pending.then(reveal);else reveal();}
 $('#home-rule-form').onsubmit=async e=>{e.preventDefault();const msg=$('#home-rule-message');try{await api('/api/home/rule',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({sensorEnabled:$('#rule-sensor').checked,lingeringEnabled:$('#rule-lingering').checked,motionEnabled:$('#rule-motion').checked,personEnabled:$('#rule-person').checked,unknownEnabled:$('#rule-unknown').checked,departureEnabled:$('#rule-departure').checked,offlineEnabled:$('#rule-offline').checked,startHour:Number($('#rule-start').value),endHour:Number($('#rule-end').value),minimumSeconds:Number($('#rule-seconds').value)})});msg.className='status-message success';msg.textContent='Đã lưu quy tắc.';await refreshHome();}catch(err){msg.className='status-message';msg.textContent=err.message;}};
 let gatewayState=null;
 async function refreshGateway(){try{const state=await api('/api/gateway/status');gatewayState=state;$('#gateway-broker').textContent=state.paused?'Đang tạm ngắt':state.brokerState==='online'?'Đã kết nối':state.brokerState==='offline'?'Mất kết nối':'Đang kiểm tra';$('#gateway-pending').textContent=state.pending;$('#gateway-published').textContent=state.published;$('#gateway-last').textContent=state.lastPublished?new Date(state.lastPublished).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}):'Chưa có';$('#gateway-toggle').disabled=false;$('#gateway-toggle').textContent=state.paused?'Kết nối lại Kafka':'Mô phỏng mất kết nối';$('#gateway-note').textContent=state.paused?'Đã tạm dừng gửi event. Event mới vẫn được lưu tại gateway.':state.lastError||'Đã gửi tới Kafka không có nghĩa là worker đã xử lý xong.';}catch(err){gatewayState=null;$('#gateway-broker').textContent=authSuspended&&!sessionStorage.getItem('homesentinel-auth')?'Cần đăng nhập':'Gateway không phản hồi';$('#gateway-toggle').textContent=authSuspended?'Đăng nhập để tiếp tục':'Không khả dụng';for(const key of ['pending','published','last'])$('#gateway-'+key).textContent='—';$('#gateway-toggle').disabled=true;$('#gateway-note').textContent=err.message;}}
 $('#gateway-toggle').onclick=async()=>{if(!gatewayState)return;const button=$('#gateway-toggle');button.disabled=true;try{await api('/api/gateway/connection',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({paused:!gatewayState.paused})});await refreshGateway();}catch(err){$('#gateway-note').textContent=err.message;button.disabled=false;}};
-$('#home-sim-form').onsubmit=async e=>{e.preventDefault();const msg=$('#home-sim-message');const button=e.target.querySelector('button[type=submit]');button.disabled=true;msg.textContent='Đang lưu sự kiện tại gateway…';try{let occurredAt=new Date();if($('#home-time').value==='night'){const vietnam=new Date(Date.now()+7*3600000);occurredAt=new Date(Date.UTC(vietnam.getUTCFullYear(),vietnam.getUTCMonth(),vietnam.getUTCDate(),1-7));}const event={eventId:crypto.randomUUID(),cameraId:$('#home-camera').value,type:$('#home-type').value,occurredAt:occurredAt.toISOString(),durationSeconds:Number($('#home-duration').value),plate:$('#home-plate').value.trim()||null};await post('/api/gateway/events',event);trackJourney(event.eventId,event.type);msg.className='status-message success';msg.textContent='Đã lưu trên gateway. Event sẽ xuất hiện trong nhật ký sau khi worker xử lý.';await refreshGateway();setTimeout(()=>loadIncidents(),1500);}catch(err){msg.className='status-message';msg.textContent=err.message;}finally{button.disabled=false;}};
-document.addEventListener('click',async e=>{const button=e.target.closest('[data-home-review]');if(!button)return;button.disabled=true;$('#home-alert-message').textContent='';try{await post('/api/home/alerts/'+encodeURIComponent(button.dataset.homeReview)+'/review',{status:button.dataset.status});await refreshHome();}catch(err){$('#home-alert-message').textContent=err.message;}finally{if(button.isConnected)button.disabled=false;}});
+$('#home-sim-form').onsubmit=async e=>{e.preventDefault();const msg=$('#home-sim-message');const button=e.target.querySelector('button[type=submit]');button.disabled=true;msg.textContent='Đang lưu sự kiện tại gateway…';try{let occurredAt=new Date();if($('#home-time').value==='night'){const vietnam=new Date(Date.now()+7*3600000);occurredAt=new Date(Date.UTC(vietnam.getUTCFullYear(),vietnam.getUTCMonth(),vietnam.getUTCDate(),1-7));}const event={eventId:crypto.randomUUID(),cameraId:$('#home-camera').value,type:$('#home-type').value,occurredAt:occurredAt.toISOString(),durationSeconds:Number($('#home-duration').value),plate:$('#home-plate').value.trim()||null};await post('/api/gateway/events',event);trackJourney(event.eventId,event.type,event.cameraId);msg.className='status-message success';msg.textContent=event.type==='heartbeat'?'Đã lưu heartbeat. Camera cập nhật tín hiệu, không tạo tin cho người nhận.':'Đã lưu trên gateway. Khi quy tắc tạo cảnh báo, tin xuất hiện ở trang Người nhận.';await refreshGateway();setTimeout(()=>loadIncidents(),1500);}catch(err){msg.className='status-message';msg.textContent=err.message;}finally{button.disabled=false;}};
+document.addEventListener('click',async e=>{const zoneButton=e.target.closest('[data-open-zone]');if(zoneButton){openReceiverZone(zoneButton.dataset.openZone, zoneButton.dataset.openKind, zoneButton.dataset.openId);return;}const button=e.target.closest('[data-home-review]');if(!button)return;button.disabled=true;$('#home-alert-message').textContent='';try{await post('/api/home/alerts/'+encodeURIComponent(button.dataset.homeReview)+'/review',{status:button.dataset.status});await refreshHome();}catch(err){$('#home-alert-message').textContent=err.message;}finally{if(button.isConnected)button.disabled=false;}});
 let polling = false;
 async function pollHome() {
-  if (!sessionStorage.getItem('homesentinel-auth') || polling || document.hidden || $('#view-home').hidden) return;
+  const watchInBackground=notificationsEnabled || document.body.dataset.page==='receiver';
+  if (!sessionStorage.getItem('homesentinel-auth') || polling || $('#view-home').hidden) return;
+  if (document.hidden && !watchInBackground) return;
   polling = true;
   try {
     const pending = [refreshHome()];
@@ -324,7 +340,7 @@ async function pollHome() {
 }
 setInterval(pollHome, 5000);
 document.addEventListener('visibilitychange', pollHome);
-const startSignedIn=!!sessionStorage.getItem('homesentinel-auth') || /^(#(devices|demo-results|demo-tools)|#(phone|person|vehicle|door)-(front|gate|back))$/.test(location.hash);
+const startSignedIn=!!sessionStorage.getItem('homesentinel-auth') || /^(#(devices|demo-results|demo-tools|nhan)|#(phone|person|vehicle|door)-(front|gate|back))$/.test(location.hash);
 if (startSignedIn) {
   refreshHome(true);
   loadIncidents();
@@ -333,8 +349,8 @@ if('serviceWorker' in navigator){
   navigator.serviceWorker.register('/sw.js').catch(()=>{});
   navigator.serviceWorker.addEventListener?.('message',e=>{
     if(e.data?.type==='open-alerts'){
-      location.hash='demo-results';
-      refreshHome().then(()=>($('#live-warnings').hidden?$('#demo-results'):$('#live-warnings')).scrollIntoView());
+      location.hash='#nhan';
+      refreshHome();
     }
   });
 }
@@ -350,13 +366,29 @@ $('#install-app').addEventListener('click', async () => { if (!installPrompt) re
 window.addEventListener('appinstalled', () => { installPrompt = null; $('#install-app').hidden = true; });
 
 // Follow one locally saved event without treating broker acknowledgement as processing.
-let journeyId = null, journeyType = null, journeyRequestSequence=0, retryingEnrichment=false;
-try { journeyId = sessionStorage.getItem('homesentinel-journey-id'); journeyType = sessionStorage.getItem('homesentinel-journey-type'); } catch {}
-function trackJourney(id,type=null) {
-  journeyId = id; journeyType = type;
+let journeyId = null, journeyType = null, journeyCamera = null, journeyRequestSequence=0, retryingEnrichment=false;
+try { journeyId = sessionStorage.getItem('homesentinel-journey-id'); journeyType = sessionStorage.getItem('homesentinel-journey-type'); journeyCamera = sessionStorage.getItem('homesentinel-journey-camera'); } catch {}
+function trackJourney(id,type=null,camera=null) {
+  journeyId = id; journeyType = type; journeyCamera = camera;
   $('#journey-enrichment').textContent='';$('#retry-enrichment').hidden=true;$('#retry-enrichment-message').textContent='';
-  try { sessionStorage.setItem('homesentinel-journey-id', id); if(type)sessionStorage.setItem('homesentinel-journey-type',type);else sessionStorage.removeItem('homesentinel-journey-type'); } catch {}
+  try { sessionStorage.setItem('homesentinel-journey-id', id); if(type)sessionStorage.setItem('homesentinel-journey-type',type);else sessionStorage.removeItem('homesentinel-journey-type'); if(camera)sessionStorage.setItem('homesentinel-journey-camera',camera);else sessionStorage.removeItem('homesentinel-journey-camera'); } catch {}
   refreshJourney();
+}
+async function updateReceiverStep(processed, id, sequence) {
+  const step=$('#journey-receiver'), note=$('#journey-receiver-note');
+  if(!step || !note || id!==journeyId || sequence!==journeyRequestSequence) return;
+  step.classList.remove('done','noted');
+  if(!processed){note.textContent='';return;}
+  if(journeyType==='heartbeat'){step.classList.add('noted');note.textContent='Heartbeat chỉ cập nhật tín hiệu camera, không tạo tin cho người nhận.';return;}
+  const zone={front:'Sân trước',gate:'Cổng và trước nhà',back:'Sau nhà'}[journeyCamera];
+  if(!zone){step.classList.add('noted');note.textContent='Chưa gắn khu vực cho sự kiện này.';return;}
+  let alerts=homeSnapshot?.alerts||[];
+  try{const data=await api('/api/home');if(id!==journeyId || sequence!==journeyRequestSequence)return;alerts=data.alerts||[];}
+  catch{if(id!==journeyId || sequence!==journeyRequestSequence)return;note.textContent='Chưa kiểm tra được hộp tin người nhận.';return;}
+  const match=alerts.find(a=>a.kind===journeyType && a.zone===zone);
+  if(!match){note.textContent='Worker đã ghi sự kiện. Chưa có tin cho người nhận. Quy tắc giờ hoặc ngưỡng có thể chưa cho tạo cảnh báo.';return;}
+  step.classList.add('done');
+  note.textContent=match.status==='open' ? 'Tin đang chờ ở trang Người nhận: '+match.zone+'.' : 'Tin này đã được ghi nhận. Cùng loại và cùng camera trong một cửa sổ 5 phút dùng chung một cảnh báo.';
 }
 async function refreshJourney() {
   const id = journeyId;
@@ -386,6 +418,7 @@ async function refreshJourney() {
     $('#journey-worker').classList.toggle('done', processed);
     $('#journey-state').textContent = processed ? 'Đã xử lý' : rejected ? 'Cần kiểm tra' : published ? 'Đang chờ worker' : 'Đang chờ đồng bộ';
     $('#journey-detail').textContent = processed ? 'Worker đã ghi nhận sự kiện vào cơ sở dữ liệu.' : rejected ? 'Worker từ chối: ' + (result.error || 'Không rõ nguyên nhân.') : published ? 'Kafka đã nhận. Event có thể chưa được xử lý.' : 'Event đã lưu tại gateway và sẽ được thử gửi lại.';
+    await updateReceiverStep(processed, id, sequence);
     if(journeyType==='vehicle_detected_synthetic' && processed){
       try {
         const vehicleResponse=await fetch('/api/vehicles/events/'+encodeURIComponent(id),{headers:authHeaders()});
@@ -397,7 +430,9 @@ async function refreshJourney() {
     }
   } catch {
     if (id !== journeyId || sequence !== journeyRequestSequence) return;
-    for (const step of ['local','broker','worker']) $('#journey-' + step).classList.remove('done');
+    for (const step of ['local','broker','worker','receiver']) $('#journey-' + step).classList.remove('done');
+    $('#journey-receiver')?.classList.remove('noted');
+    $('#journey-receiver-note').textContent='';
     $('#journey-state').textContent = 'Chưa xác nhận';
     $('#journey-detail').textContent = 'Không thể tải trạng thái hiện tại. Thử lại khi kết nối ổn định.';
     $('#retry-enrichment').hidden=true;
@@ -700,9 +735,10 @@ const sectionLinks = document.querySelectorAll('nav a');
 function showSection() {
   const linkedZone=/^#(phone|person|door|vehicle)-(front|gate|back)$/.exec(location.hash);
   const page=linkedZone || location.hash==='#devices' ? 'devices'
+    : location.hash==='#nhan' ? 'receiver'
     : ['#demo-results','#demo-tools','#evidence'].includes(location.hash) ? 'alerts' : 'home';
   document.body.dataset.page=page;
-  const active=page==='devices'?'#devices':page==='alerts'?'#demo-results':'#overview';
+  const active=page==='devices'?'#devices':page==='alerts'?'#demo-results':page==='receiver'?'#nhan':'#overview';
   for(const link of sectionLinks) {
     if(link.hash===active)link.setAttribute('aria-current','page');
     else link.removeAttribute('aria-current');
