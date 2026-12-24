@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>HomeSentinel Lite</title>
+  <style>
+    body { margin: 0; font: 16px/1.45 system-ui, sans-serif; background: #f4f1ea; color: #1d1a16; }
+    main { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
+    h1 { font-size: 1.6rem; margin: 0 0 4px; }
+    p, label { color: #3d3832; }
+    section { background: #fff; border: 1px solid #e4ddd2; border-radius: 12px; padding: 16px; margin-top: 16px; }
+    label { display: block; margin: 10px 0 4px; }
+    input, select, button { font: inherit; }
+    input, select { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #cfc6b8; border-radius: 8px; }
+    button { margin-top: 12px; padding: 8px 14px; border: 0; border-radius: 8px; background: #245c45; color: #fff; cursor: pointer; }
+    button.quiet { background: #efeae2; color: #1d1a16; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .note { white-space: pre-line; }
+    #qr svg { width: min(280px, 100%); height: auto; }
+    video { width: 100%; background: #111; border-radius: 8px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>HomeSentinel Lite</h1>
+  <p>Một tiến trình trên máy này. Điện thoại dùng APK hiện tại, quét QR, và gửi ảnh qua HTTPS.</p>
+
+  <section id="login-box">
+    <h2>Đăng nhập chủ nhà</h2>
+    <label for="username">Tên đăng nhập</label>
+    <input id="username" autocomplete="username">
+    <label for="password">Mật khẩu</label>
+    <input id="password" type="password" autocomplete="current-password">
+    <button id="login" type="button">Đăng nhập</button>
+    <p id="login-note" class="note"></p>
+  </section>
+
+  <section id="home" hidden>
+    <h2>Email nhận ảnh</h2>
+    <label for="emails">Một đến năm địa chỉ, mỗi dòng một email</label>
+    <textarea id="emails" rows="4" style="width:100%;box-sizing:border-box;font:inherit;padding:8px 10px;border:1px solid #cfc6b8;border-radius:8px;"></textarea>
+    <button id="save-mail" type="button">Lưu email</button>
+    <p id="mail-note" class="note"></p>
+
+    <h2>Ghép điện thoại</h2>
+    <label for="zone">Khu vực</label>
+    <select id="zone">
+      <option value="front">Sân trước</option>
+      <option value="gate">Cổng và trước nhà</option>
+      <option value="back">Sau nhà</option>
+    </select>
+    <label for="server">Địa chỉ HTTPS điện thoại sẽ gọi</label>
+    <input id="server" placeholder="https://ten-mien-cua-ban">
+    <div class="row">
+      <button id="pair" type="button">Tạo mã QR</button>
+      <button id="cancel" class="quiet" type="button">Hủy mã</button>
+      <button id="revoke" class="quiet" type="button">Thu hồi máy khu vực này</button>
+    </div>
+    <div id="qr"></div>
+    <p id="pair-note" class="note"></p>
+    <h3>Điện thoại đã ghép</h3>
+    <p id="devices" class="note">Chưa tải.</p>
+    <button id="refresh" class="quiet" type="button">Tải lại trạng thái</button>
+
+    <h2>Cảnh báo sớm đã nhận</h2>
+    <p id="alerts" class="note">Chưa có.</p>
+
+    <h2>Xem trực tiếp</h2>
+    <p>Bật ô xem trực tiếp trên điện thoại trước khi bấm. Phiên hết hạn sau 24 giây nếu không được gia hạn.</p>
+    <button id="watch" type="button">Xem khu vực đã chọn</button>
+    <button id="watch-stop" class="quiet" type="button">Đóng</button>
+    <p id="watch-note" class="note"></p>
+    <video id="video" autoplay muted playsinline></video>
+  </section>
+</main>
+<script src="/vendor/qrcode.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
