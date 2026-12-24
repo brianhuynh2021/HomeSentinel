@@ -11,6 +11,9 @@ sealed class WarningWindow {
  public DateTimeOffset Notified {get;set;}
  public int LastLevel {get;set;}
  static bool Enabled(string kind,HomeRule rule)=>kind switch {
+  "vehicle_missing" or "vehicle_exited"=>rule.DepartureEnabled,
+  "vehicle_shifted"=>rule.MotionEnabled,
+  "person_near_vehicle"=>rule.PersonEnabled,
   "door_vibration" or "vehicle_movement"=>rule.SensorEnabled,
   "motion_detected" or "asset_motion" or "person_seen"=>rule.MotionEnabled,
   "person_lingering"=>rule.LingeringEnabled,
@@ -31,6 +34,7 @@ sealed class WarningWindow {
   var recent=Steps.Where(x=>x.At>=now.AddMinutes(-2)&&x.At<=now&&Enabled(x.Type,rule)).TakeLast(32).ToList();
   if(recent.Count==0)return null;
   bool Has(string type)=>recent.Any(s=>s.Type==type);
+  if(Has("vehicle_exited"))return new(3,"Xe ra ngoài vùng canh · Kiểm tra ngay",recent);
   var impacts=recent.Where(s=>s.Type is "door_vibration" or "vehicle_movement").ToArray();
   bool physical=impacts.Length>0, tamper=Has("camera_lost")||Has("camera_moved")||Has("camera_obstructed");
   bool visual=Has("asset_motion")||Has("person_seen")||Has("person_lingering")||Has("motion_detected");
@@ -47,6 +51,9 @@ sealed class WarningWindow {
    return new(2,title,recent);
   }
   var sightings=recent.Where(s=>s.Type=="person_seen").ToArray();
+  if(Has("vehicle_shifted"))return new(2,"Vị trí xe trong ảnh thay đổi",recent);
+  if(Has("vehicle_missing"))return new(2,"Mất dấu xe · Kiểm tra tầm nhìn",recent);
+  if(Has("person_near_vehicle"))return new(2,"Có người gần xe",recent);
   if(sightings.Length>1 && sightings[^1].At-sightings[0].At>=TimeSpan.FromSeconds(30))
    return new(2,"Nhiều lần phát hiện người trong hai phút",recent);
   if(repeated)return new(2,"Nhiều đợt tác động trong hai phút",recent);
@@ -123,16 +130,18 @@ sealed class EarlyWarnings(Database db,ILogger<EarlyWarnings> log) {
   WarningWindow state;
   HomeRule rule;
   await using(var read=Command("""
-    SELECT w.state,r.motion_enabled,r.sensor_enabled,r.lingering_enabled,r.offline_enabled
+    SELECT w.state,r.motion_enabled,r.sensor_enabled,r.lingering_enabled,r.offline_enabled,
+           r.person_enabled,r.departure_enabled,r.start_hour,r.end_hour,r.minimum_seconds
     FROM guard_warning_windows w JOIN tenant_home_rules r USING(tenant_id)
     WHERE w.tenant_id=@tenant AND w.camera_id=@camera FOR UPDATE OF w
     """)){
    await using var r=await read.ExecuteReaderAsync();
    if(!await r.ReadAsync())return;
    state=JsonSerializer.Deserialize<WarningWindow>(r.GetString(0))!;
-   rule=new(false,false,false,r.GetBoolean(4),0,0,1,r.GetBoolean(1),r.GetBoolean(2),r.GetBoolean(3));
+   rule=new(r.GetBoolean(5),false,r.GetBoolean(6),r.GetBoolean(4),r.GetInt32(7),r.GetInt32(8),r.GetInt32(9),r.GetBoolean(1),r.GetBoolean(2),r.GetBoolean(3));
   }
   var now=DateTimeOffset.UtcNow;
+  if(kind=="person_near_vehicle" && !HomeRules.ShouldAlert(new("",d.CameraId,kind,now,10,null),rule))return;
   var view=state.Observe(kind,now,rule);
   if(view==null)return;
   await using(var update=Command("UPDATE guard_warning_windows SET state=@state,updated_at=clock_timestamp() WHERE tenant_id=@tenant AND camera_id=@camera")){

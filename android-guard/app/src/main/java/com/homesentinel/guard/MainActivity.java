@@ -37,7 +37,7 @@ public final class MainActivity extends ComponentActivity {
     private final Handler main=new Handler(Looper.getMainLooper());
     private final ExecutorService io=Executors.newSingleThreadExecutor();
     private Secrets secrets;private TextView connection,live,result;private Button scan,start,stop,test,forget,tryLight;
-    private Spinner light,power;private Button check;private CheckBox linked;private EditText from,to;private static volatile boolean pairing;
+    private Spinner zone,light,power;private Button check;private CheckBox shareVideo,linked;private EditText from,to;private static volatile boolean pairing;
     private final ActivityResultLauncher<ScanOptions> scanner=registerForActivityResult(new ScanContract(),result->{if(result.getContents()!=null)confirmPairing(result.getContents());});
     private final ActivityResultLauncher<String[]> permissions=registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(),grants->{
         if(ContextCompat.checkSelfPermission(this,Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED)arm();
@@ -77,6 +77,15 @@ public final class MainActivity extends ComponentActivity {
         linked.setText(R.string.linked_wake);
         linked.setChecked(GuardService.linkedMode);
         page.addView(linked);
+        zone=new Spinner(this);
+        zone.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,
+            new String[]{"Tắt bảo vệ xe","Canh xe · toàn khung","Canh xe · nửa trái","Canh xe · giữa","Canh xe · nửa phải"}));
+        zone.setSelection(GuardService.zoneMode);
+        page.addView(zone);
+        shareVideo=new CheckBox(this);
+        shareVideo.setText("Cho chủ nhà xem trực tiếp khi đang canh (không âm thanh)");
+        shareVideo.setChecked(GuardService.allowLive && GuardService.running);
+        page.addView(shareVideo);
         text(page,"Đặt máy cố định trước khi bật. Máy có thể báo khi bị nghiêng hoặc hình tối đen kéo dài. Thử cảm biến trước khi khóa máy. Android có thể trì hoãn tín hiệu khi ngủ sâu. Chế độ liên kết dùng thêm pin.",14);
         text(page,"Đèn flash",18);light=new Spinner(this);light.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Tắt","Bật khi canh phòng","Theo lịch chiếu sáng","Canh đêm tự động"}));page.addView(light);
         if(GuardService.running&&GuardService.nightMode)light.setSelection(3);
@@ -107,6 +116,7 @@ public final class MainActivity extends ComponentActivity {
             int startMinute=minute(from.getText().toString()),endMinute=minute(to.getText().toString());
             String mode=new String[]{"off","on","schedule","night"}[light.getSelectedItemPosition()];
             Intent intent=new Intent(this,GuardService.class).putExtra("power",power.getSelectedItemPosition()).putExtra("linked",linked.isChecked()).putExtra("torchMode",mode).putExtra("torchStart",startMinute).putExtra("torchEnd",endMinute);
+            intent.putExtra("zone",zone.getSelectedItemPosition()).putExtra("live",shareVideo.isChecked());
             ContextCompat.startForegroundService(this,intent);
         }catch(Exception e){showResult("Không bật được canh phòng. Kiểm tra quyền camera và giờ HH:mm.");}
     }
@@ -150,6 +160,8 @@ public final class MainActivity extends ComponentActivity {
         check.setVisibility(GuardService.waiting?View.VISIBLE:View.GONE);
         power.setEnabled(!GuardService.running);
         linked.setEnabled(!GuardService.running);
+        zone.setEnabled(!GuardService.running);
+        shareVideo.setEnabled(!GuardService.running);
         scan.setEnabled(!GuardService.running&&!pairing);forget.setEnabled(secrets.paired()&&!GuardService.running&&!pairing);
         start.setEnabled(secrets.paired()&&!GuardService.running&&!pairing);stop.setEnabled(GuardService.running);test.setEnabled(GuardService.watching);tryLight.setEnabled(GuardService.watching&&GuardService.nightMode);
         light.setEnabled(!GuardService.running);from.setEnabled(!GuardService.running);to.setEnabled(!GuardService.running);

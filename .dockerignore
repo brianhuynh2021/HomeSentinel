@@ -1,4 +1,6 @@
 bin/
+.local/
+android-guard/
 obj/
 data/
 .git/

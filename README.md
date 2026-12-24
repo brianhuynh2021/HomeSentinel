@@ -6,7 +6,7 @@
 
 # HomeSentinel — camera event processing demo
 
-A home security portfolio demo focused on camera events, a durable .NET gateway, Apache Kafka, a .NET worker and PostgreSQL. The browser can detect motion, prolonged human presence and movement of a mounted phone. The optional browser guard emails alert photos. Vehicle classification and person-near-vehicle events are simulated. This is not a certified alarm system or a theft detector.
+A home security portfolio demo focused on camera events, a durable .NET gateway, Apache Kafka, a .NET worker and PostgreSQL. The browser can detect motion, prolonged human presence and movement of a mounted phone. The optional browser guard emails alert photos. The simulator uses synthetic vehicles. [Android Guard 0.5](android-guard/README.md) adds experimental on-device vehicle detection, proximity rules and opt-in WebRTC viewing. This is not a certified alarm system or a theft detector.
 
 For repository-specific AI-assisted engineering guidance, architecture context, testing and benchmark practices, see [engineering workflow](docs/engineering-workflow.md) and [agent instructions](AGENTS.md).
 

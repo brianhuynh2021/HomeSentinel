@@ -6,8 +6,8 @@ android {
         applicationId 'com.homesentinel.guard'
         minSdk 26
         targetSdk 35
-        versionCode 4
-        versionName '0.4.0'
+        versionCode 5
+        versionName '0.5.0'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
@@ -16,6 +16,7 @@ android {
     testOptions { unitTests.returnDefaultValues = true }
 }
 dependencies {
+    implementation 'io.github.webrtc-sdk:android:125.6422.07'
     implementation 'androidx.activity:activity:1.10.1'
     implementation 'androidx.work:work-runtime:2.10.1'
     implementation 'androidx.lifecycle:lifecycle-service:2.8.7'

@@ -58,7 +58,8 @@ var allowBasic=bool.TryParse(Environment.GetEnvironmentVariable("ALLOW_DEMO_BASI
 var identities=args.Contains("--worker")?null:app.Services.GetRequiredService<IdentityStore>();
 var distributedQuota=app.Services.GetRequiredService<DistributedQuota>();
 app.Use(async (context,next) => {
- if((HttpMethods.IsPost(context.Request.Method) &&
+ if((HttpMethods.IsPost(context.Request.Method) && context.Request.Path==LiveCamera.DevicePath) ||
+    (HttpMethods.IsPost(context.Request.Method) &&
     (context.Request.Path==EvidenceEndpoints.CameraPath || context.Request.Path==QuickCameraEndpoints.ClaimPath || context.Request.Path==QuickCameraEndpoints.SignalPath || context.Request.Path==EarlyWarnings.DevicePath || context.Request.Path==NightEndpoints.QuickPath)) ||
     (HttpMethods.IsGet(context.Request.Method) && context.Request.Path==NightEndpoints.NativePath)){
   try {await next();}
@@ -111,6 +112,7 @@ if (!args.Contains("--worker")) {
  app.UseDefaultFiles(); app.UseStaticFiles();
  app.MapIdentity();
  app.MapHomeSecurity(); app.MapGatewayProxy(); app.MapVehicleEnrichment(); app.MapGuardCamera(); app.MapNativeGuard();
+ app.MapLiveCamera();
  app.MapGet("/api/health", async (Database db,IConnectionMultiplexer redis) => {
   try { await using var c = await db.Open(); } catch { return Results.Json(new {status="degraded",database="unavailable",quotaStore="unknown"},statusCode:503); }
   try { await redis.GetDatabase().PingAsync(); } catch { return Results.Json(new {status="degraded",database="connected",quotaStore="unavailable"},statusCode:503); }

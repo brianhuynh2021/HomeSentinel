@@ -1,4 +1,4 @@
-const CACHE = 'homesentinel-shell-v52';
+const CACHE = 'homesentinel-shell-v53';
 const MODEL = 'homesentinel-person-v1';
 const PERSON = /^\/vendor\/person\/(?:tf\.min\.js|coco-ssd\.min\.js|model\.json|group1-shard[1-5]of5\.bin)$/;
 async function modelAsset(request) {
@@ -10,7 +10,7 @@ async function modelAsset(request) {
     await cache.put(request,response.clone()).catch(() => {});
   return response;
 }
-const SHELL = ['/', '/style.css?v=36', '/app.js?v=38', '/guard.js?v=16', '/icons/icon-192.png?v=2', '/icons/icon-512.png?v=2', '/manifest.webmanifest', '/vendor/qrcode.js', '/native-guard.js?v=2', '/push.js?v=1', '/capture.js?v=2', '/evidence.js?v=3',
+const SHELL = ['/', '/style.css?v=36', '/app.js?v=38', '/guard.js?v=16', '/icons/icon-192.png?v=2', '/icons/icon-512.png?v=2', '/manifest.webmanifest', '/vendor/qrcode.js', '/native-guard.js?v=2', '/watch.js', '/push.js?v=1', '/capture.js?v=2', '/evidence.js?v=3',
   '/sense.html', '/sense.js?v=1', '/person.js?v=1', '/night.js?v=5', '/laptop.js?v=1', '/camera.html', '/camera.css?v=7', '/camera.js?v=7', '/placement.js?v=3', '/sensor.js?v=2', '/detection.js?v=1', '/home-night.webp', '/vendor/inter-latin-wght-normal.woff2', '/vendor/inter-vietnamese-wght-normal.woff2'];
 self.addEventListener('install', event => event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', event => event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('homesentinel-') && key !== CACHE && key !== MODEL).map(key => caches.delete(key)))).then(() => self.clients.claim())));

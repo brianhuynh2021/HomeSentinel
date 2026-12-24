@@ -107,13 +107,19 @@ static class NightEndpoints {
    }
    return result;
   });
-  app.MapPost(EarlyWarnings.DevicePath,async (QuickSignal input,HttpContext ctx,GuardSettings settings,EarlyWarnings live,DistributedQuota quota)=>{
-   if(input.Type is not ("person_seen" or "camera_obstructed" or "camera_moved"))return Results.BadRequest();
+  app.MapPost(EarlyWarnings.DevicePath,async (QuickSignal input,HttpContext ctx,GuardSettings settings,EarlyWarnings live,DistributedQuota quota,IHttpClientFactory clients)=>{
+   bool vehicle=input.Type is "person_near_vehicle" or "vehicle_missing" or "vehicle_shifted" or "vehicle_exited";
+   if(!vehicle && input.Type is not ("person_seen" or "camera_obstructed" or "camera_moved"))return Results.BadRequest();
    if(!(await quota.ConsumeCameraAsync(quota.ClientIp(ctx))).Allowed)return Results.StatusCode(429);
    var device=await settings.ResolveDevice(GuardCameraEndpoints.DeviceToken(ctx));
    if(device is null)return Results.Unauthorized();
    if(!(await quota.ConsumeTenantAsync(device.TenantId)).Allowed)return Results.StatusCode(429);
    await live.Record(device,input.Type);
+   if(vehicle){
+    var ev=new HomeEvent(Guid.NewGuid().ToString("N"),device.CameraId,input.Type,DateTimeOffset.UtcNow,
+        input.Type=="person_near_vehicle"?10:0,null,device.TenantId);
+    return await GatewayProxy.Forward(clients,HttpMethod.Post,"events",ev);
+   }
    return Results.NoContent();
   });
   app.MapPost(QuickPath,async (HttpContext ctx,QuickCameraStore cameras,NightBus bus,DistributedQuota quota)=>{

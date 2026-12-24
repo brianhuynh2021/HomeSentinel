@@ -48,6 +48,7 @@ static class HomeEndpoints {
 record ReviewInput(string Status);
 sealed class HomeSecurity(Database database) {
  public static bool IsIncident(string type) => type is "person_near_vehicle" or "unknown_vehicle" or "vehicle_departed"
+  or "vehicle_missing" or "vehicle_shifted" or "vehicle_exited"
   or "motion_detected" or "asset_motion" or "vehicle_detected_synthetic" or "door_vibration" or "vehicle_movement" or "person_lingering";
  public static bool Valid(HomeEvent? e) => e is not null && !string.IsNullOrWhiteSpace(e.TenantId) && !string.IsNullOrWhiteSpace(e.EventId) && e.EventId.Length<=100 && !string.IsNullOrWhiteSpace(e.CameraId) && e.CameraId.Length<=50 && (e.Type == "heartbeat" || IsIncident(e.Type))
   && (e.Type != "person_lingering" || e.DurationSeconds >= 60) && e.OccurredAt != default && e.DurationSeconds is >= 0 and <= 3600 && (e.Plate is null || e.Plate.Length<=30);

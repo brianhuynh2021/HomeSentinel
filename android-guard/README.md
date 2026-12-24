@@ -1,5 +1,16 @@
 # HomeSentinel Guard cho Android (bản thử nghiệm)
 
+## Thử nghiệm 0.5 trên hai máy
+
+1. Build API, worker và gateway cùng phiên bản. Dùng một API, HTTPS được điện thoại tin cậy, cấu hình SMTP và email nhận như bên dưới. Trong thư mục android-guard chạy `./gradlew testDebugUnitTest assembleDebug` với JDK 17, SDK 35. Cài `app/build/outputs/apk/debug/app-debug.apk`.
+2. Ghép hai mã QR cho hai khu vực khác nhau. Đặt máy cố định, chọn canh liên tục và đủ ánh sáng. Bật quyền xem trực tiếp trên từng máy rồi bật canh. Chế độ nghỉ ngắt hình và có thể bỏ qua chuyển động.
+3. Trên máy nhìn ra xe chọn vùng giữa (25–75% chiều rộng), trái, phải hoặc toàn khung. Gửi ảnh thử đến email đã cấu hình để kiểm tra khung xanh, nhãn và điểm tin cậy. Chỉ ảnh thử có lớp đánh dấu. Model lọc người, xe đạp, ô tô, xe máy, xe buýt và xe tải từ 0,55. Cần thử lại nhãn và độ chính xác trên máy thật.
+4. Để một xe đứng yên ít nhất 5 giây. Đứng gần xe 10 giây rồi dịch xe từ từ qua biên vùng hai mẫu liên tiếp. Để kiểm tra cảnh báo gần xe, đặt quy tắc người gần xe tối đa 10 giây trong khung giờ hiện tại. Mất dấu 8 giây tạo cảnh báo riêng. Toàn khung thường chỉ thấy mất dấu. Vị trí là tâm khung trong ảnh, không đo khoảng cách thực. Xe cùng loại, vật che và camera rung có thể gây nhầm. Không suy ra ý định trộm.
+5. Chủ nhà mở bảng ghép nối Android trên web, chọn lần lượt từng khu vực và bấm **Xem trực tiếp khu vực đã chọn**. Mỗi camera có một phiên, người xem mới thay phiên cũ. Đóng bảng hoặc ẩn tab để dừng. Video không âm thanh, không lưu. CameraX yêu cầu 640×480, giới hạn cấp hình khoảng 5 FPS, giảm còn 2 khi máy nóng hoặc phân tích chậm. Đây là giới hạn cấu hình, chưa đo hiệu năng.
+6. Thử LAN trước. Để xem từ 4G, cả hai phía cần truy cập HTTPS của API qua mạng riêng hoặc điểm truy cập được bảo vệ. Với NAT khó kết nối, cấu hình TURN riêng qua LIVE_ICE_URL, LIVE_ICE_USER và LIVE_ICE_PASSWORD cho API rồi tạo lại container. Thông tin TURN được cấp cho chủ nhà và thiết bị khi kết nối, dùng tài khoản giới hạn và xoay vòng. Không công khai cổng database, Kafka hoặc Gateway. Không dùng tài khoản demo mặc định trên mạng ngoài.
+
+Tín hiệu xe gửi trực tuyến tới API, qua Gateway vào Outbox rồi Kafka. Khi mất mạng, hàng đợi ảnh cũ chỉ giữ ảnh thử hoặc ảnh người. Chưa có hàng đợi offline cho tín hiệu xe. Không có ảnh email riêng cho xe. Phiên WebRTC dùng HTTPS trao đổi SDP, lưu tạm trên một tiến trình API và hết hạn sau 24 giây thiếu gia hạn. Máy kiểm tra phiên khoảng 3 giây/lần. Đo nhiệt, pin, độ trễ và thử thu hồi ghép nối khi chạy thật.
+
 App native dùng điện thoại Android cũ làm camera nhận diện người. Mục tiêu ban đầu là **một điện thoại cho một khu vực, cùng mạng LAN với máy chủ HomeSentinel**. Cài bằng APK; không cần Google Play, API key AI hoặc SMTP password trên điện thoại. SMTP chỉ cấu hình trên máy chủ. Máy chủ phải chạy và truy cập được để gửi email; đóng Docker/máy chủ sẽ gián đoạn cảnh báo.
 
 ## Những phần đã viết

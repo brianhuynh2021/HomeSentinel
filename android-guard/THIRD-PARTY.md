@@ -7,3 +7,5 @@
 - Gradle wrapper/distribution: Apache 2.0. The wrapper pins Gradle 8.11.1 and its distribution SHA-256.
 
 The portal separately bundles qrcode-generator 1.4.4 under MIT; see `../wwwroot/vendor/LICENSE-qrcode.txt`.
+
+Android Guard 0.5 uses io.github.webrtc-sdk:android:125.6422.07 for video-only WebRTC. See https://github.com/webrtc-sdk/android for licensing.

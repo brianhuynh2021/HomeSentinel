@@ -72,6 +72,13 @@ public final class GuardService extends LifecycleService {
     private volatile long reserve=-1;
     static volatile PowerPolicy.Mode selected=PowerPolicy.Mode.BALANCED;
     static volatile boolean linkedMode;
+    static volatile int zoneMode;
+    static volatile boolean allowLive;
+    private volatile LivePublisher publisher;
+    private VehicleWatch vehicles;
+    private boolean slow;
+    private long slowUntil;
+    private final java.util.Map<String,Long> lastVehicle=new java.util.HashMap<>();
 
     private final NightPolicy night=new NightPolicy();
     private final ExecutorService relay=Executors.newSingleThreadExecutor();
@@ -123,10 +130,15 @@ public final class GuardService extends LifecycleService {
             default -> PowerPolicy.Mode.BALANCED;
         };
         linkedMode=linked=intent.getBooleanExtra("linked",false);
+        zoneMode=intent.getIntExtra("zone",0);
+        allowLive=intent.getBooleanExtra("live",false);
+        if(zoneMode!=0)vehicles=new VehicleWatch(zoneMode==4?.5f:zoneMode==3?.25f:0,
+            zoneMode==2?.5f:zoneMode==3?.75f:1);
         torchMode=intent.getStringExtra("torchMode");if(torchMode==null)torchMode="off";
         nightMode="night".equals(torchMode);
         torchStart=intent.getIntExtra("torchStart",22*60);torchEnd=intent.getIntExtra("torchEnd",6*60);
         if(!secrets.paired()||ContextCompat.checkSelfPermission(this,Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED){fail("Cần ghép nối và cấp quyền camera.");return START_NOT_STICKY;}
+        if(allowLive)publisher=new LivePublisher(this,secrets);
         networkBusy.set(true);
         net.execute(()->{
             try{
@@ -355,7 +367,14 @@ public final class GuardService extends LifecycleService {
         long at=SystemClock.elapsedRealtime();
         main.post(()->{
             if(closing)return;
-            if(!type.equals("person_seen")){
+            if(type.contains("vehicle")){
+                lastWarning=LocalTime.now().withNano(0)+" · "+switch(type){
+                    case "vehicle_missing" -> "Mất dấu xe. Kiểm tra tầm nhìn.";
+                    case "vehicle_shifted" -> "Vị trí xe thay đổi.";
+                    case "vehicle_exited" -> "Xe ra ngoài vùng canh.";
+                    default -> "Có người gần xe.";
+                };
+            }else if(!type.equals("person_seen")){
                 lastWarning=LocalTime.now().withNano(0)+" · "+(type.equals("camera_moved")
                     ?"Góc điện thoại thay đổi. Kiểm tra giá đỡ.":"Khung hình tối đen. Kiểm tra ống kính và ánh sáng.");
             }
@@ -389,7 +408,8 @@ public final class GuardService extends LifecycleService {
             long now=SystemClock.elapsedRealtime();
             long lightStart=litAt;
             boolean illuminated=nightMode&&lightStart>=0&&torch;
-            if(now-sampleAt<(illuminated?600:1_000))return;
+            if(publisher!=null)publisher.frame(image,now,slow);
+            if(now-sampleAt<(illuminated?600:slow?1_800:1_000))return;
             sampleAt=now;
             int mean=sampleLight(image);
             if(tamper.cover(now,mean,torch||night.active(now)))report("camera_obstructed");
@@ -419,12 +439,42 @@ public final class GuardService extends LifecycleService {
                 Bitmap smaller=Bitmap.createScaledBitmap(bitmap,Math.max(1,Math.round(bitmap.getWidth()*scale)),Math.max(1,Math.round(bitmap.getHeight()*scale)),true);
                 if(smaller!=bitmap)bitmap.recycle();bitmap=smaller;
             }
-            boolean person=detector.hasPerson(bitmap);
+            var boxes=detector.detect(bitmap);
+            boolean person=boxes.stream().anyMatch(b->b.kind()==0);
+            boolean hot=android.os.Build.VERSION.SDK_INT>=29 &&
+                getSystemService(android.os.PowerManager.class).getCurrentThermalStatus()>=android.os.PowerManager.THERMAL_STATUS_MODERATE;
+            if(hot||SystemClock.elapsedRealtime()-now>500)slowUntil=now+30000;
+            slow=now<slowUntil;
+            if(vehicles!=null && !closing && id==generation){
+                String event=vehicles.observe(boxes,now);
+                if(event!=null && now-lastVehicle.getOrDefault(event,-60000L)>=30000){
+                    lastVehicle.put(event,now);
+                    report(event);
+                }
+            }
             if(closing||id!=generation)return;
             if(!nightMode||person)frameReceived(id,now,person);
             if(!illuminated)status="Đang canh phòng · AI nhận diện người trên điện thoại.";
             boolean test=testPhoto.getAndSet(false);
-            if(test)enqueue("test",jpeg(bitmap),System.currentTimeMillis());
+            if(test){
+                var preview=bitmap.copy(android.graphics.Bitmap.Config.ARGB_8888,true);
+                try{
+                    var canvas=new android.graphics.Canvas(preview);
+                    var paint=new android.graphics.Paint();
+                    paint.setStrokeWidth(3);
+                    paint.setTextSize(18);
+                    int w=bitmap.getWidth(),h=bitmap.getHeight();
+                    if(vehicles!=null)vehicles.drawZone(canvas,paint,w,h);
+                    for(var b:boxes){
+                        paint.setColor(b.kind()==0?android.graphics.Color.CYAN:android.graphics.Color.YELLOW);
+                        paint.setStyle(android.graphics.Paint.Style.STROKE);
+                        canvas.drawRect(b.left()*w,b.top()*h,b.right()*w,b.bottom()*h,paint);
+                        paint.setStyle(android.graphics.Paint.Style.FILL);
+                        canvas.drawText(VehicleWatch.label(b.kind())+" "+Math.round(100*b.score())+"%",Math.max(0,b.left()*w),Math.max(20,b.top()*h),paint);
+                    }
+                    enqueue("test",jpeg(preview),System.currentTimeMillis());
+                }finally{preview.recycle();}
+            }
             if(illuminated){
                 if(burst.add(person,NightPolicy.quality(luma),System.currentTimeMillis()))burst.bestImage=jpeg(bitmap);
                 if(burst.complete()){
@@ -539,6 +589,7 @@ public final class GuardService extends LifecycleService {
         net.execute(()->heartbeat(state));stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();
     }
     @Override public void onDestroy(){
+        if(publisher!=null)publisher.close();
         if(!closing){closing=true;watching=false;torch=false;status="Canh phòng đã dừng. Hãy mở app để bật lại.";releaseCamera();net.execute(()->heartbeat("error"));}
         main.removeCallbacksAndMessages(null);relay.shutdownNow();reports.shutdownNow();nightMode=false;
         if(wake!=null&&wake.isHeld())wake.release();

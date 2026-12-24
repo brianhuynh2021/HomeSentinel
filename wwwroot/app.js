@@ -75,6 +75,7 @@ async function api(path, options={}) {
 }
 const post = (path, body) => api(path, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body || {})});
 const homeTypes={
+  vehicle_missing:'Mất dấu xe',vehicle_shifted:'Xe đổi vị trí',vehicle_exited:'Xe ra ngoài vùng canh',
   asset_motion:'Vùng tài sản',camera_lost:'Mất webcam',camera_obstructed:'Hình tối đen',camera_moved:'Máy bị nghiêng',person_seen:'Có người',
   door_vibration:'Cửa rung nhiều lần',
   vehicle_movement:'Cảm biến trên xe dịch chuyển',

@@ -5,7 +5,8 @@ static class HomeRules {
   return e.Type switch {
    "person_near_vehicle" => rule.PersonEnabled && inWindow && e.DurationSeconds>=rule.MinimumSeconds,
    "unknown_vehicle" => rule.UnknownEnabled,
-   "vehicle_departed" => rule.DepartureEnabled,
+   "vehicle_departed" or "vehicle_exited" or "vehicle_missing" => rule.DepartureEnabled,
+   "vehicle_shifted" => rule.MotionEnabled,
    "motion_detected" or "asset_motion" => rule.MotionEnabled,
    "door_vibration" or "vehicle_movement" => rule.SensorEnabled,
    "person_lingering" => rule.LingeringEnabled && e.DurationSeconds>=60,
@@ -13,6 +14,9 @@ static class HomeRules {
   };
  }
  public static (string Title,string Detail) DescribeAlert(HomeEvent e) => e.Type switch {
+  "vehicle_missing" => ("Mất dấu xe","Camera không còn thấy xe. Kiểm tra xem có vật che khuất."),
+  "vehicle_shifted" => ("Xe đổi vị trí","Vị trí xe trong ảnh thay đổi. Kiểm tra xe và góc camera."),
+  "vehicle_exited" => ("Xe ra ngoài vùng canh","Tâm xe đã vượt ranh giới trong hai lần quan sát."),
   "person_near_vehicle" => ("Có người gần xe",$"Phát hiện người gần xe trong {e.DurationSeconds} giây. Hãy kiểm tra sự kiện."),
   "unknown_vehicle" => ("Xe chưa nhận diện tại khu vực",$"Xe {e.Plate ?? "chưa rõ biển số"} được ghi nhận; đây là sự kiện mô phỏng."),
   "asset_motion" => ("Chuyển động trong vùng tài sản","Hình ảnh thay đổi trong vùng đã khoanh. Hãy kiểm tra tài sản."),
