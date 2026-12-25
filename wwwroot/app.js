@@ -51,6 +51,7 @@ function loginUser(force=false) {
   return loginPromise;
 }
 $('#account-action').addEventListener('click',async()=>{
+  if(window.emailGuardActive?.())await window.disarmGuard();
   if(sessionStorage.getItem('homesentinel-auth')){await window.homePush?.logout();sessionStorage.removeItem('homesentinel-auth');sessionStorage.removeItem('homesentinel-user');sessionStorage.removeItem('homesentinel-journey-id');sessionStorage.removeItem('homesentinel-journey-type');sessionStorage.setItem('homesentinel-auth-paused','1');location.reload();return;}
   try{await loginUser(true);refreshHome(true);if($('#demo-tools').open)refreshGateway();loadIncidents();refreshGuardSettings();}catch{}
 });
@@ -59,6 +60,7 @@ async function api(path, options={}) {
   const send=()=>fetch(path,{...options,headers:authHeaders(options.headers||{})});
   let response=await send();
   if(response.status===401){
+    if(globalThis.emailGuardActive?.())throw new Error('Phiên tài khoản đã hết. Canh qua email vẫn chạy. Dừng canh để đăng nhập lại.');
     const current=sessionStorage.getItem('homesentinel-auth');
     // A new session may belong to another household. Let the user initiate the write again.
     const writing = !['GET','HEAD'].includes((options.method || 'GET').toUpperCase());

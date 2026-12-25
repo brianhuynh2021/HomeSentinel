@@ -1,5 +1,12 @@
 bin/
 .local/
+.vscode/
+GROK-DEPLOY-FREE-VI.md
+dist/
+*.apk
+*.pem
+*.pfx
+*.p12
 android-guard/
 obj/
 data/

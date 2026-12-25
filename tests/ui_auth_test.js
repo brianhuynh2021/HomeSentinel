@@ -29,6 +29,10 @@ function fixture(hostname='localhost') {
 }
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 (async()=>{
+  const guard=fixture();
+  guard.context.emailGuardActive=()=>true;
+  await assert.rejects(vm.runInContext("api('/api/home')",guard.context),/Canh qua email/);
+  assert.equal(guard.element('#login-dialog').shown,0);
   const f=fixture();
   const one=vm.runInContext("api('/api/home')",f.context), two=vm.runInContext("api('/api/gateway/status')",f.context);
   await tick();assert.equal(f.element('#login-dialog').shown,1,'concurrent 401 responses should share one dialog');

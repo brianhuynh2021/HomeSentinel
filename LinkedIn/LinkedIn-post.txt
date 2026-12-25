@@ -1,0 +1,13 @@
+﻿What happens if Kafka goes offline just as a camera reports an event?
+
+I built HomeSentinel to explore that question. The browser can use an old phone as a motion sensor. In this demo, the simulator generates a different scenario — someone stands near a car for 45 seconds at 1 AM.
+
+The .NET gateway saves the event to a PostgreSQL outbox before publishing it to Kafka. A worker checks the alert rules and records the event ID so a redelivery does not create another alert.
+
+The video illustrates the outage and retry with sample data. The camera landing page is from the local app.
+
+Which failure would you test next?
+
+https://github.com/brianhuynh2021/HomeSentinel
+
+#DotNet #ApacheKafka #PostgreSQL #DistributedSystems

@@ -4,6 +4,24 @@ let guardStream=null, guardTimer=null, guardAudio=null, guardSoundTimer=null;
 let guardArmed=false, guardSampling=false, guardPrevious=null, guardLastPhoto=null;
 let guardStarted=0, guardLastHeartbeat=0, guardStallSince=0;
 let guardGeneration=0;
+let guardLease=null;
+window.emailGuardActive=()=>!!guardLease && guardArmed;
+function revokeGuard(lease){
+  if(!lease)return;
+  return fetch('/api/guard/watch-stop',{method:'POST',keepalive:true,
+    headers:{Authorization:'Guard '+lease.token}}).then(response=>{
+      if(!response.ok)throw new Error();
+    }).catch(()=>{
+      if(!guardLease)guardStatus('Camera đã dừng. Không xác nhận được thu hồi phiên gửi ảnh, phiên sẽ tự hết hạn.');
+    });
+}
+function detachGuard(){
+  const lease=guardLease;
+  guardLease=null;
+  $('#guard-until').textContent='';
+  return lease;
+}
+window.addEventListener('pagehide',()=>{if(guardLease)disarmGuard();});
 let guardRecipients=[], guardMailReady=false;
 let guardStarting=false, guardPersonModel=null;
 let guardPresence=createPresenceDetector();
@@ -98,9 +116,11 @@ function stopGuardStream() {
 }
 function stopGuardQuietly(message,keepSchedule=false) {
   if(!keepSchedule)disableGuardSchedule();
+  const lease=detachGuard();
   guardArmed=false;stopGuardStream();silenceGuard();guardStatus(message);
+  return revokeGuard(lease);
 }
-function disarmGuard() {stopGuardQuietly('Đã dừng canh phòng.');}
+function disarmGuard() {return stopGuardQuietly('Đã dừng canh phòng.');}
 window.disarmGuard=disarmGuard;
 $('#guard-disarm').onclick=()=>disarmGuard();
 $('#guard-shortcut-action').onclick=()=>{
@@ -110,13 +130,22 @@ $('#guard-shortcut-action').onclick=()=>{
   else $('#protect-now').click();
 };
 
-async function triggerGuard(reason,photo) {
+async function triggerGuard(reason,photo,lease=guardLease) {
+  if(!lease)return;
   const generation=guardGeneration;
   if(reason==='camera_lost')soundGuard();
   guardStatus(reason==='person_approaching'?'Có người đang di chuyển. Đang gửi ảnh qua email.':reason==='person'?'Phát hiện người! Đang gửi ảnh qua email.':reason==='motion'?'Có chuyển động! Đang gửi ảnh qua email.':'Camera bị ngắt! Đang gửi ảnh cuối và phát còi.');
-  const camera=$('#guard-zone').value;
+  const camera=lease.camera;
   try {
-    const result=await api('/api/guard/photo?reason='+reason+'&camera='+camera,{method:'POST',headers:{'Content-Type':'image/jpeg'},body:photo||new Blob([],{type:'image/jpeg'})});
+    const response=await fetch('/api/guard/watch-photo?reason='+reason+'&camera='+camera,{
+      method:'POST',headers:{'Content-Type':'image/jpeg',Authorization:'Guard '+lease.token},
+      body:photo||new Blob([],{type:'image/jpeg'})});
+    if(response.status===401 && guardLease===lease){
+      stopGuardQuietly('Phiên gửi ảnh đã hết hạn hoặc bị thu hồi. Đăng nhập và bật canh lại.');
+      return;
+    }
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(result.message||'HTTP '+response.status);
     if(generation===guardGeneration)guardStatus(result.hasPhoto?'Đã gửi email kèm ảnh.':'Đã gửi email báo camera ngắt; chưa có khung hình để đính kèm.',true);
   } catch(err) {if(generation===guardGeneration)guardStatus('Cảnh báo đã kích hoạt nhưng gửi email thất bại: '+err.message);}
 }
@@ -126,10 +155,15 @@ function guardLost() {
   const photo=guardLastPhoto;
   disableGuardSchedule();
   stopGuardStream();
-  triggerGuard('camera_lost',photo);
+  const lease=detachGuard();
+  triggerGuard('camera_lost',photo,lease).finally(()=>revokeGuard(lease));
 }
 
 async function guardSample() {
+  if(guardLease && Date.now()>=guardLease.until){
+    stopGuardQuietly('Đã hết 12 giờ canh qua email. Đăng nhập và bật lại để tiếp tục.');
+    return;
+  }
   if(!guardArmed || guardSampling)return;
   const generation=guardGeneration;
   const video=$('#guard-video');
@@ -225,7 +259,19 @@ async function startGuardCamera() {
     guardAudio??=new Audio();await guardAudio.resume();
     const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'user'}},audio:false});
     if(generation!==guardGeneration || document.hidden || $('#view-home').hidden){stream.getTracks().forEach(track=>track.stop());throw new Error('Giữ màn hình giám sát hiển thị để bật canh phòng.');}
-    guardStream=stream;guardArmed=true;guardPrevious=null;guardLastPhoto=null;$('#guard-zone').disabled=true;
+    guardStream=stream;
+    $('#guard-zone').disabled=true;
+    const camera=$('#guard-zone').value;
+    const grant=await api('/api/guard/watch-start/'+encodeURIComponent(camera),{method:'POST'});
+    const lease={camera,token:grant.token,until:Date.parse(grant.expiresAt)};
+    if(!lease.token || !(lease.until>Date.now()) || generation!==guardGeneration ||
+       document.hidden || $('#view-home').hidden || stream.getVideoTracks()[0]?.readyState!=='live'){
+      if(lease.token)revokeGuard(lease);
+      throw new Error('Không thể bắt đầu phiên gửi ảnh. Kiểm tra webcam và giờ máy rồi bật lại.');
+    }
+    guardLease=lease;
+    $('#guard-until').textContent='Phiên gửi ảnh đến '+new Date(lease.until).toLocaleString('vi-VN')+' · Giữ tab hiển thị và máy thức.';
+    guardArmed=true;guardPrevious=null;guardLastPhoto=null;
     guardStarted=Date.now();guardLastHeartbeat=guardStarted;guardStallSince=0;
     const video=$('#guard-video');video.srcObject=stream;video.hidden=false;$('#guard-placeholder').hidden=true;
     await video.play();
@@ -235,7 +281,7 @@ async function startGuardCamera() {
     guardTimer=setInterval(guardSample,1000);guardStatus('Đang canh phòng. Giữ trang mở và màn hình laptop không ngủ.',true);
     guardSample();
     return true;
-  } catch(err){guardArmed=false;stopGuardStream();guardStatus(err.message||'Không bật được camera.');return false;}
+  } catch(err){stopGuardQuietly(err.message||'Không bật được camera.');return false;}
   finally {guardStarting=false;button.disabled=false;renderGuardControls();}
 }
 $('#guard-arm').onclick=()=>{if($('#cam-options'))$('#cam-options').open=false;if(guardScheduleEnabled)disableGuardSchedule();return startGuardCamera();};

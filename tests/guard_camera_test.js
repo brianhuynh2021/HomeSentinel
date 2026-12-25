@@ -31,6 +31,21 @@ const context=vm.createContext({$:el,document,window:{AudioContext,cocoSsd:{load
   disablePhoneSchedule(){},stopPhoneCamera(){},setTimeout(){},setInterval:()=>1,clearInterval(){},
   Date:class extends Date {constructor(...args){super(...(args.length?args:[2026,11,5,12,0]));}static now(){return now;}},Blob,crypto:{randomUUID:()=>String(events.length+1)}});
 context.performance={now:()=>now};
+context.window.addEventListener=()=>{};
+const accountApi=context.api,revoked=[];
+let issued=0;
+context.api=async(path,options)=>{
+  if(path==='/api/guard/watch-start/gate')
+    return {token:'camera-'+(++issued),expiresAt:new Date(now+43200000).toISOString()};
+  assert.ok(!path.includes('photo'),'email must not depend on portal auth');
+  return accountApi(path,options);
+};
+context.fetch=async(path,options)=>{
+  assert.equal(options.headers.Authorization,'Guard camera-'+issued);
+  if(path==='/api/guard/watch-stop')revoked.push(issued);
+  else {assert.ok(path.startsWith('/api/guard/watch-photo?'));mail.push(path);}
+  return {ok:true,status:200,json:async()=>({hasPhoto:true})};
+};
 vm.runInContext(fs.readFileSync('wwwroot/detection.js','utf8'),context);
 vm.runInContext(fs.readFileSync('wwwroot/person.js','utf8'),context);
 vm.runInContext(fs.readFileSync('wwwroot/guard.js','utf8'),context);
@@ -46,7 +61,7 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   assert.equal(el('#guard-state-badge').dataset.state,'armed');
   assert.equal(el('#guard-shortcut-action').textContent,'Dừng canh phòng');
   await tick();
-  frame=1;now+=4000;
+  frame=1;now+=16*60000;
   await vm.runInContext('guardSample()',context);await tick();
   assert.equal(mail.length,0,'movement without a person should not send mail');
   assert.equal(events.filter(e=>e.payload.type==='motion_detected').length,0);
@@ -83,6 +98,7 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   el('#guard-shortcut-action').onclick();assert.equal(el('#guard-silence').hidden,true);
   assert.equal(el('#guard-state-badge').dataset.state,'off');
   track.listeners.ended();await tick();assert.equal(mail.length,5);
+  assert.deepEqual(revoked,[1,2]);
   vm.runInContext('guardRecipients=[]',context);
   await el('#guard-arm').onclick();
   assert.equal(el('#guard-config').open,true);
@@ -102,5 +118,13 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   assert.equal(mail.length,6,'schedule end must stop without an alert');
   el('#guard-schedule-disable').onclick();
   assert.equal(el('#guard-schedule-enable').hidden,false);
+  track.readyState='live';
+  await el('#guard-arm').onclick();await tick();
+  const count=mail.length;
+  now+=43200000;
+  await vm.runInContext('guardSample()',context);await tick();
+  assert.equal(mail.length,count);
+  assert.equal(el('#guard-state-badge').dataset.state,'off');
+  assert.equal(revoked.at(-1),issued);
   console.log('PASS: person movement alerts, stationary and absence handling, scheduling and camera loss');
 })().catch(error=>{console.error(error);process.exitCode=1;});

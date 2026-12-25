@@ -131,7 +131,7 @@ static class GuardCameraEndpoints {
  static IResult ReceiptResult(NativeReceipt receipt) => !receipt.SameContent
   ? Results.Conflict(new {message="Event ID đã được dùng cho nội dung khác."})
   : Results.Json(new {sent=receipt.State=="sent",status=receipt.State,message=receipt.State=="unknown"?"Không xác nhận được kết quả SMTP; không tự gửi lại để tránh email trùng.":null},statusCode:receipt.State=="sending"?202:200);
- static async Task<IResult> SendPhoto(HttpContext ctx,string tenant,GuardSettings settings,IGuardMailer mailer,IConnectionMultiplexer redis,NativeGuardStore? native=null,GuardDeviceIdentity? device=null,CancellationToken stop=default) {
+ internal static async Task<IResult> SendPhoto(HttpContext ctx,string tenant,GuardSettings settings,IGuardMailer mailer,IConnectionMultiplexer redis,NativeGuardStore? native=null,GuardDeviceIdentity? device=null,CancellationToken stop=default) {
    var reason=ctx.Request.Query["reason"].ToString();
    var camera=ctx.Request.Query["camera"].ToString();
    if(!(reason is "person" or "person_approaching" or "motion" or "camera_lost" || device is not null && reason=="test") || camera is not ("front" or "gate" or "back"))return Results.BadRequest(new {message="Loại cảnh báo hoặc khu vực không hợp lệ."});
