@@ -910,6 +910,52 @@ async function scenario(id, title, fn) {
     assert.equal(cooldownTimers(env).length, 0);
   });
 
+  await scenario('23', 'Keep the pending event across a timeout and cooldown', async () => {
+    const env = boot();
+    let calls = 0;
+    env.fetchImpl = () => {
+      calls++;
+      if (calls <= 3) return http(202, { sent: false, status: 'sending' }, '2');
+      if (calls === 4) throw new DOMException('Timed out', 'AbortError');
+      return http(200, { sent: true, status: 'sent', hasPhoto: true });
+    };
+    await arm(env);
+    env.person = true;
+    await env.run('guardSample()');
+    await env.settle();
+    assert.equal(personMails(env).length, 4);
+    await flushCooldown(env);
+    const mails = personMails(env);
+    assert.equal(mails.length, 5);
+    assert.equal(new Set(mails.map(item => item.eventId)).size, 1);
+    assert.equal(env.run('guardMailState'), 'sent');
+  });
+
+  await scenario('24', 'Pause person detection and email until playback recovers', async () => {
+    const env = boot();
+    await arm(env);
+    let resume;
+    env.play = () => new Promise(resolve => { resume = resolve; });
+    env.device = async () => env.makeStream('pending-play');
+    env.streams[0].track.readyState = 'ended';
+    env.streams[0].track.listeners.ended();
+    await flushOne(env);
+    assert.ok(env.run('guardFrameTimer'));
+    let detections = 0;
+    env.context.detectPeople = async () => {
+      detections++;
+      return [{ bbox: [0, 0, 80, 160] }];
+    };
+    await env.run('guardSample()');
+    await tick();
+    assert.deepEqual([detections, personMails(env).length], [0, 0]);
+    resume();
+    await tick();
+    await env.run('guardSample()');
+    await tick();
+    assert.deepEqual([detections, personMails(env).length], [1, 1]);
+  });
+
   const failed = results.filter(item => !item.ok);
   console.log('REGRESSION ' + (results.length - failed.length) + '/' + results.length + ' passed');
   if (failed.length) process.exitCode = 1;

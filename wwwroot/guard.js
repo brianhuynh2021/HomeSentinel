@@ -311,6 +311,7 @@ async function triggerGuard(reason,photo,lease=guardLease,reusedEventId=null) {
   const serial=++guardMailSerial;
   const generation=guardGeneration;
   const eventId=reusedEventId||crypto.randomUUID();
+  let awaitingConfirmation=!!reusedEventId;
   guardMailEventId=eventId;
   if(reason==='camera_lost')soundGuard();
   if(serial===guardMailSerial && generation===guardGeneration)guardStatus(reason==='person_approaching'?'Có người đang di chuyển. Đang gửi ảnh qua email.':reason==='person'?'Phát hiện người! Đang gửi ảnh qua email.':reason==='motion'?'Có chuyển động! Đang gửi ảnh qua email.':'Camera bị ngắt! Đang gửi ảnh cuối và phát còi.');
@@ -332,7 +333,7 @@ async function triggerGuard(reason,photo,lease=guardLease,reusedEventId=null) {
     finally {if(abortTimer)clearTimeout(abortTimer);}
     if(serial!==guardMailSerial)return;
     if(!response){
-      if(attempt===guardMailLimit-1){finishGuardMail(reason,generation,'Cảnh báo đã kích hoạt nhưng gửi email thất bại: mất kết nối hoặc hết thời gian chờ.',false,undefined,true);return;}
+      if(attempt===guardMailLimit-1){finishGuardMail(reason,generation,'Cảnh báo đã kích hoạt nhưng gửi email thất bại: mất kết nối hoặc hết thời gian chờ.',false,undefined,true,awaitingConfirmation);return;}
       if(generation===guardGeneration)guardStatus('Gửi email chưa xong. Sẽ thử lại ('+(attempt+1)+'/'+guardMailLimit+').');
       await waitGuardRetry(serial,guardRetryDelay(attempt,null));
       continue;
@@ -345,6 +346,7 @@ async function triggerGuard(reason,photo,lease=guardLease,reusedEventId=null) {
     const result=await response.json().catch(()=>({}));
     if(serial!==guardMailSerial)return;
     if(response.status===202 || result.status==='sending'){
+      awaitingConfirmation=true;
       if(attempt===guardMailLimit-1){finishGuardMail(reason,generation,'Cảnh báo đã kích hoạt nhưng gửi email thất bại: máy chủ vẫn đang gửi.',false,undefined,true,true);return;}
       guardMailState='pending';
       if(generation===guardGeneration)guardStatus('Gửi email chưa xong. Sẽ thử lại ('+(attempt+1)+'/'+guardMailLimit+').');
@@ -367,7 +369,7 @@ async function triggerGuard(reason,photo,lease=guardLease,reusedEventId=null) {
     const permanent=response.status===400||response.status===403||response.status===409||response.status===413||response.status===422;
     const retryable=response.status===202||response.status===408||response.status===429||response.status===502||response.status===503;
     if(permanent || !retryable || attempt===guardMailLimit-1){
-      finishGuardMail(reason,generation,'Cảnh báo đã kích hoạt nhưng gửi email thất bại: '+(result.message||'HTTP '+response.status),false,undefined,!permanent && retryable);
+      finishGuardMail(reason,generation,'Cảnh báo đã kích hoạt nhưng gửi email thất bại: '+(result.message||'HTTP '+response.status),false,undefined,!permanent && retryable,awaitingConfirmation);
       return;
     }
     if(generation===guardGeneration)guardStatus('Gửi email chưa xong. Sẽ thử lại ('+(attempt+1)+'/'+guardMailLimit+').');
@@ -402,7 +404,9 @@ async function guardSample() {
     return;
   }
   guardStallSince=0;
-  if(!guardFrameTimer && (guardRecoveryTimer || guardRecoveryAttempts))cancelGuardRecovery();
+  if(guardFrameTimer || guardRecoveryBusy)return;
+  if(guardRecoveryTimer || guardRecoveryAttempts)cancelGuardRecovery();
+  const playback=guardPlaybackToken;
   guardSampling=true;
   try {
     const small=document.createElement('canvas');small.width=64;small.height=48;
@@ -421,10 +425,10 @@ async function guardSample() {
     photoCanvas.height=Math.max(1,Math.round(video.videoHeight*scale));
     photoCanvas.getContext('2d').drawImage(video,0,0,photoCanvas.width,photoCanvas.height);
     const photo=await new Promise(resolve=>photoCanvas.toBlob(resolve,'image/jpeg',.7));
-    if(!photo || !guardArmed || generation!==guardGeneration)return;
+    if(!photo || !guardArmed || generation!==guardGeneration || playback!==guardPlaybackToken)return;
     guardLastPhoto=photo;
     const people=await detectPeople(guardPersonModel,photoCanvas);
-    if(!guardArmed || generation!==guardGeneration)return;
+    if(!guardArmed || generation!==guardGeneration || playback!==guardPlaybackToken)return;
     const person=people.length>0;
     const durationSeconds=guardPresence(person,performance.now());
     if(durationSeconds) {
