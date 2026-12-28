@@ -19,6 +19,15 @@ public class BrowserGuardTests {
         Assert.Null(BrowserGuard.Create(Account("viewer"),"gate",now));
         Assert.Null(BrowserGuard.Create(Account("owner"),"other",now));
     }
+    [Fact] public void MailWindowSeparatesCamerasAndKeepsATenantCap(){
+        Assert.Equal("homesentinel:guard-mail:a:front:person",GuardMailWindow.CameraKey("a","front","person"));
+        Assert.Equal("homesentinel:guard-mail:a:cap:person",GuardMailWindow.TenantKey("a","person"));
+        Assert.NotEqual(GuardMailWindow.CameraKey("a","front","person"),GuardMailWindow.CameraKey("a","back","person"));
+        Assert.NotEqual(GuardMailWindow.CameraKey("a","front","person"),GuardMailWindow.CameraKey("a","front","motion"));
+        Assert.NotEqual(GuardMailWindow.CameraKey("a","front","person"),GuardMailWindow.CameraKey("b","front","person"));
+        Assert.NotEqual(GuardMailWindow.TenantKey("a","person"),GuardMailWindow.TenantKey("a","motion"));
+        Assert.Equal(3,GuardMailWindow.TenantCameraCap);
+    }
     [Fact] public void GuardDoesNotAcceptPortalAuthorization(){
         var token=new string('A',64);
         Assert.Null(BrowserGuard.ReadKey("Bearer "+token));

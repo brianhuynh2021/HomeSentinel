@@ -81,6 +81,37 @@ sealed class GuardMailer : IGuardMailer {
  }
 }
 
+static class GuardMailWindow {
+ internal const int TenantCameraCap=3;
+ internal static string CameraKey(string tenant,string camera,string quotaReason)=>$"homesentinel:guard-mail:{tenant}:{camera}:{quotaReason}";
+ internal static string TenantKey(string tenant,string quotaReason)=>$"homesentinel:guard-mail:{tenant}:cap:{quotaReason}";
+ internal static string EventKey(string tenant,string eventId)=>$"homesentinel:guard-mail-event:{tenant}:{eventId}";
+ // One camera keeps its own window. A tenant can still alert every configured zone, then the cap stops a burst.
+ internal const string ReserveScript=@"
+local camera=KEYS[1]
+local tenant=KEYS[2]
+local event=KEYS[3]
+local rateTtl=tonumber(ARGV[1])
+local cap=tonumber(ARGV[2])
+local eventTtl=tonumber(ARGV[3])
+if ARGV[4]=='1' then
+  local state=redis.call('GET', event)
+  if state=='sent' then return 2 end
+  if state=='unknown' then return 3 end
+  if state=='sending' then return 4 end
+  if state=='rejected' then return 5 end
+end
+if redis.call('EXISTS', camera)==1 then return 0 end
+local n=tonumber(redis.call('GET', tenant) or '0')
+if n>=cap then return 0 end
+redis.call('SET', camera, '1', 'PX', rateTtl)
+local nextn=redis.call('INCR', tenant)
+if nextn==1 then redis.call('PEXPIRE', tenant, rateTtl) end
+if ARGV[4]=='1' then redis.call('SET', event, 'sending', 'PX', eventTtl) end
+return 1
+";
+}
+
 static class GuardCameraEndpoints {
  const int MaxPhotoBytes=350_000;
  static bool ValidJpeg(byte[] bytes) => bytes.Length is >= 4 and <= MaxPhotoBytes && bytes[0]==0xff && bytes[1]==0xd8 && bytes[^2]==0xff && bytes[^1]==0xd9;
@@ -128,6 +159,11 @@ static class GuardCameraEndpoints {
    return await SendPhoto(ctx,ctx.User.FindFirst("tenant_id")!.Value,settings,mailer,redis);
   });
  }
+ static async Task MarkBrowserEvent(IConnectionMultiplexer redis,bool useEvent,string eventKey,string state){
+  if(!useEvent)return;
+  try{await redis.GetDatabase().StringSetAsync(eventKey,state,TimeSpan.FromMinutes(15));}
+  catch(RedisException){}
+ }
  static IResult ReceiptResult(NativeReceipt receipt) => !receipt.SameContent
   ? Results.Conflict(new {message="Event ID đã được dùng cho nội dung khác."})
   : Results.Json(new {sent=receipt.State=="sent",status=receipt.State,message=receipt.State=="unknown"?"Không xác nhận được kết quả SMTP; không tự gửi lại để tránh email trùng.":null},statusCode:receipt.State=="sending"?202:200);
@@ -164,23 +200,39 @@ static class GuardCameraEndpoints {
     var previous=await native.Receipt(device,eventId,digest);if(previous is not null)return ReceiptResult(previous);
    }
    var quotaReason=reason is "person" or "person_approaching" ? "person" : reason;
-   var key=$"homesentinel:guard-mail:{tenant}:{quotaReason}";
-   bool reserved;
-   try {reserved=await redis.GetDatabase().StringSetAsync(key,"1",TimeSpan.FromSeconds(quotaReason=="person"?2:30),When.NotExists);}
-   catch(RedisException){return Results.Json(new {message="Tạm thời không thể kiểm soát tần suất gửi email."},statusCode:503);}
-   if(!reserved)return Results.Json(new {message=quotaReason=="person"?"Cảnh báo người vừa được gửi; hãy đợi 2 giây.":"Cảnh báo cùng loại vừa được kích hoạt; hãy đợi 30 giây."},statusCode:429);
+   var browserEvent=device is null?ctx.Request.Headers["X-Guard-Event-ID"].ToString():"";
+   var useEvent=false;
+   var eventKey=GuardMailWindow.CameraKey(tenant,camera,quotaReason);
+   if(browserEvent.Length>0){
+    if(!Guid.TryParseExact(browserEvent,"D",out _))return Results.BadRequest(new {message="Event ID không hợp lệ."});
+    useEvent=true;eventKey=GuardMailWindow.EventKey(tenant,browserEvent);
+   }
+   var rateTtlMs=quotaReason=="person"?2000:30000;
+   long reservation;
+   try {
+    reservation=(long)await redis.GetDatabase().ScriptEvaluateAsync(GuardMailWindow.ReserveScript,new RedisKey[]{GuardMailWindow.CameraKey(tenant,camera,quotaReason),GuardMailWindow.TenantKey(tenant,quotaReason),eventKey},new RedisValue[]{rateTtlMs,GuardMailWindow.TenantCameraCap,useEvent?20000:0,useEvent?1:0});
+   } catch(RedisException){return Results.Json(new {message="Tạm thời không thể kiểm soát tần suất gửi email."},statusCode:503);}
+   if(reservation==2)return Results.Ok(new {sent=true,status="sent",hasPhoto=jpeg is not null,recipientCount=recipients.Length});
+   if(reservation==3)return Results.Json(new {sent=false,status="unknown",message="Không xác nhận được kết quả SMTP; không tự gửi lại để tránh email trùng."},statusCode:200);
+   if(reservation==4){ctx.Response.Headers.RetryAfter="2";return Results.Json(new {sent=false,status="sending"},statusCode:202);}
+   if(reservation==5)return Results.Json(new {message="Không gửi được email. Kiểm tra cấu hình SMTP và kết nối."},statusCode:422);
+   if(reservation!=1){ctx.Response.Headers.RetryAfter=quotaReason=="person"?"2":"30";return Results.Json(new {message=quotaReason=="person"?"Cảnh báo người vừa được gửi; hãy đợi 2 giây.":"Cảnh báo cùng loại vừa được kích hoạt; hãy đợi 30 giây."},statusCode:429);}
    if(digest is not null) {
     var previous=await native!.Reserve(device!,eventId,digest);if(previous is not null)return ReceiptResult(previous);
    }
    try {
     await mailer.Send(recipients,reason,camera,jpeg,digest is null?ctx.RequestAborted:stop,capturedAt);
     if(digest is not null)await native!.Complete(device!,eventId,"sent");
+    await MarkBrowserEvent(redis,useEvent,eventKey,"sent");
     return Results.Ok(new {sent=true,status="sent",hasPhoto=jpeg is not null,recipientCount=recipients.Length});
    }
-   catch(OperationCanceledException) when(ctx.RequestAborted.IsCancellationRequested){throw;}
+   catch(OperationCanceledException) when(ctx.RequestAborted.IsCancellationRequested){await MarkBrowserEvent(redis,useEvent,eventKey,"unknown");throw;}
    catch(Exception ex) when(ex is SmtpException or OperationCanceledException or InvalidOperationException) {
     if(digest is not null) {await native!.Complete(device!,eventId,"unknown");return ReceiptResult(new("unknown",true));}
-    return Results.Json(new {message="Không gửi được email. Kiểm tra cấu hình SMTP và kết nối."},statusCode:502);
+    if(ex is OperationCanceledException){await MarkBrowserEvent(redis,useEvent,eventKey,"unknown");return Results.Json(new {sent=false,status="unknown",message="Không xác nhận được kết quả SMTP; không tự gửi lại để tránh email trùng."},statusCode:200);}
+    var permanent=ex is InvalidOperationException || ex is SmtpException smtp && smtp.StatusCode is SmtpStatusCode.ClientNotPermitted or SmtpStatusCode.MustIssueStartTlsFirst or SmtpStatusCode.MailboxUnavailable or SmtpStatusCode.MailboxNameNotAllowed or SmtpStatusCode.TransactionFailed or SmtpStatusCode.UserNotLocalTryAlternatePath or SmtpStatusCode.ExceededStorageAllocation or SmtpStatusCode.UserNotLocalWillForward;
+    await MarkBrowserEvent(redis,useEvent,eventKey,permanent?"rejected":"failed");
+    return Results.Json(new {message="Không gửi được email. Kiểm tra cấu hình SMTP và kết nối."},statusCode:permanent?422:502);
    }
   }
 }

@@ -286,8 +286,12 @@ static async Task<IResult> SendPhoto(HttpContext ctx, LiteStore db, IGuardMail m
         if (previous is not null) return ReceiptResult(previous);
     }
     var quotaReason = reason is "person" or "person_approaching" ? "person" : reason;
-    if (!gate.Once("homesentinel:guard-mail:" + tenant + ":" + quotaReason, TimeSpan.FromSeconds(quotaReason == "person" ? 2 : 30)))
+    var window = TimeSpan.FromSeconds(quotaReason == "person" ? 2 : 30);
+    if (!gate.Reserve(GuardMailWindowName(tenant, area, quotaReason), GuardMailCapName(tenant, quotaReason), 3, window))
+    {
+        ctx.Response.Headers.RetryAfter = quotaReason == "person" ? "2" : "30";
         return Results.Json(new { message = quotaReason == "person" ? "Cảnh báo người vừa được gửi; hãy đợi 2 giây." : "Cảnh báo cùng loại vừa được kích hoạt; hãy đợi 30 giây." }, statusCode: 429);
+    }
     if (digest is not null)
     {
         var previous = db.Reserve(tenant, camera, eventId, digest);
@@ -328,6 +332,8 @@ static bool ValidHeartbeat(HeartbeatBody input) => input.State is "watching" or 
     && (input.State != "watching" || input.FrameAgeSeconds is not null)
     && (input.State == "watching" || !input.Torch);
 
+static string GuardMailWindowName(string tenant, string camera, string quotaReason) => "homesentinel:guard-mail:" + tenant + ":" + camera + ":" + quotaReason;
+static string GuardMailCapName(string tenant, string quotaReason) => "homesentinel:guard-mail:" + tenant + ":cap:" + quotaReason;
 static bool ValidJpeg(byte[] bytes) => bytes.Length is >= 4 and <= 350_000 && bytes[0] == 0xff && bytes[1] == 0xd8 && bytes[^2] == 0xff && bytes[^1] == 0xd9;
 
 static bool ValidEmail(string email) => email.Length is > 3 and <= 254 && !email.Any(char.IsWhiteSpace) && !email.Contains(',') && !email.Contains(';')
@@ -484,6 +490,22 @@ public sealed class MemoryGate
             if (!windows.TryGetValue(key, out var queue)) windows[key] = queue = new();
             while (queue.Count > 0 && queue.Peek() <= now - span) queue.Dequeue();
             if (queue.Count >= limit) return false;
+            queue.Enqueue(now);
+            return true;
+        }
+    }
+
+    public bool Reserve(string cameraKey, string tenantKey, int cap, TimeSpan ttl)
+    {
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var span = (long)ttl.TotalMilliseconds;
+        lock (gate)
+        {
+            if (onceUntil.TryGetValue(cameraKey, out var until) && until > now) return false;
+            if (!windows.TryGetValue(tenantKey, out var queue)) windows[tenantKey] = queue = new();
+            while (queue.Count > 0 && queue.Peek() <= now - span) queue.Dequeue();
+            if (queue.Count >= cap) return false;
+            onceUntil[cameraKey] = now + span;
             queue.Enqueue(now);
             return true;
         }

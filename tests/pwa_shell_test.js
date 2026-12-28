@@ -43,7 +43,7 @@ function request(url, mode='cors', method='GET') {
   await clicked;
   assert.equal(opened,'/#nhan');
   await lifecycle('install');
-  assert(entries.has('/') && entries.has('/app.js?v=39') && entries.has('/guard.js?v=17') && entries.has('/style.css?v=36') && entries.has('/icons/icon-512.png?v=2'));
+  assert(entries.has('/') && entries.has('/app.js?v=39') && entries.has('/guard.js?v=21') && entries.has('/style.css?v=36') && entries.has('/icons/icon-512.png?v=2'));
   const html = fs.readFileSync(path.join(__dirname, '../wwwroot/index.html'), 'utf8');
   for (const page of [html,fs.readFileSync(path.join(__dirname,'../wwwroot/camera.html'),'utf8')]) {
     const ids=[...page.matchAll(/\bid="([^"]+)"/g)].map(x=>x[1]);

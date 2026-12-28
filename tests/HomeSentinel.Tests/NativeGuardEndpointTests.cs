@@ -59,7 +59,7 @@ public class NativeGuardEndpointTests {
    Assert.Equal(HttpStatusCode.BadRequest,(await Photo(token,"not-a-guid")).StatusCode);
    // A different household can use the same event ID without reading the first receipt.
    Assert.Equal(HttpStatusCode.OK,(await Photo(other,id)).StatusCode);Assert.Equal(2,mail.Calls);
-   await redis.GetDatabase().KeyDeleteAsync("homesentinel:guard-mail:a:person");
+   await redis.GetDatabase().KeyDeleteAsync(new RedisKey[]{GuardMailWindow.CameraKey("a","front","person"),GuardMailWindow.TenantKey("a","person"),"homesentinel:guard-mail:a:person"});
    mail.Fail=true;var unknown=Guid.NewGuid().ToString();
    var failed=await Photo(token,unknown);Assert.Equal(HttpStatusCode.OK,failed.StatusCode);
    Assert.Contains("unknown",await failed.Content.ReadAsStringAsync());
@@ -69,7 +69,7 @@ public class NativeGuardEndpointTests {
    Assert.Equal(HttpStatusCode.OK,(await client.SendAsync(heartbeat)).StatusCode);
    await settings.RevokeDevice("a","front");Assert.Equal(HttpStatusCode.Unauthorized,(await Photo(token,id)).StatusCode);
    await app.StopAsync();
-   await redis.GetDatabase().KeyDeleteAsync(new RedisKey[]{"homesentinel:guard-mail:a:person","homesentinel:guard-mail:b:person"});
+   await redis.GetDatabase().KeyDeleteAsync(new RedisKey[]{GuardMailWindow.CameraKey("a","front","person"),GuardMailWindow.CameraKey("b","front","person"),GuardMailWindow.TenantKey("a","person"),GuardMailWindow.TenantKey("b","person"),"homesentinel:guard-mail:a:person","homesentinel:guard-mail:b:person"});
   } finally {await using var q=new NpgsqlCommand($"DROP SCHEMA {schema} CASCADE",admin);await q.ExecuteNonQueryAsync();}
  }
 }

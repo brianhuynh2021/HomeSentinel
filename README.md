@@ -276,7 +276,7 @@ Build/install instructions, API contracts, delivery trade-offs and a physical-de
 
 ## Laptop webcam guard (local demo)
 
-**Canh qua email trên laptop** cấp quyền gửi ảnh riêng cho đúng khu vực trong tối đa 12 giờ từ lúc bật webcam thành công. Kiểm tra dòng “Phiên gửi ảnh đến” dưới camera. Phiên tài khoản vẫn hết hạn sau 15 phút. Khi đó dashboard và sự kiện Gateway cần đăng nhập lại, nhưng cảnh báo ảnh tiếp tục bằng quyền riêng. Quyền gửi ảnh không cấp quyền xem dữ liệu, đổi email hoặc đặt lịch mới.
+**Canh qua email trên laptop** cấp quyền gửi ảnh riêng cho đúng khu vực trong tối đa 12 giờ từ lúc bật webcam thành công. Kiểm tra dòng “Phiên gửi ảnh đến” dưới camera. Trang báo khi còn khoảng 15 phút và không tự gia hạn. Nếu SMTP hoặc mạng lỗi tạm thời, trang thử lại cùng một sự kiện tối đa 4 lần; nếu người vẫn còn thì nghỉ 60 giây rồi thử thêm tối đa 3 đợt. Đợt mới dùng sự kiện mới, trừ khi máy chủ vẫn đang gửi đúng sự kiện đó. Thư không xác nhận được, lỗi vĩnh viễn, tắt camera hoặc đăng xuất thì không gửi lại. Phiên tài khoản vẫn hết hạn sau 15 phút. Khi đó dashboard và sự kiện Gateway cần đăng nhập lại, nhưng cảnh báo ảnh tiếp tục bằng quyền riêng. Quyền gửi ảnh không cấp quyền xem dữ liệu, đổi email hoặc đặt lịch mới.
 
 Giữ tab hiển thị, máy không ngủ, Docker và Internet hoạt động. Dừng canh hoặc đăng xuất sẽ yêu cầu xóa phiên trong Redis. Ẩn tab hoặc mất webcam dừng canh và thử gửi cảnh báo cuối. Tải lại trang làm mất quyền trong bộ nhớ tab. Nếu mất mạng lúc dừng, bản ghi máy chủ tự hết hạn. Muốn canh tiếp cần đăng nhập và bật lại. Lịch chưa bắt đầu cần phiên tài khoản còn hiệu lực lúc khởi động camera.
 
@@ -302,7 +302,7 @@ For native camera clients, an owner can issue or rotate a credential scoped to o
 
 On an isolated local stack, `python3 tests/guard_device_auth_integration.py` checks household/camera scoping, owner-only provisioning, rotation and revocation. It creates two synthetic households and removes its camera credentials afterward.
 
-This browser-based demo cannot keep monitoring after a tab closes, the browser exits, the laptop sleeps, power fails, or the network is lost. A disabled or covered camera may leave only an older frame or no frame. Audio may be blocked or paused by the browser. SMTP failures are shown in the guard status but are not queued for retry. SMTP acceptance does not guarantee delivery to the inbox; verify with a controlled test. Test with synthetic scenes; do not rely on this as a safety alarm.
+This browser-based demo cannot keep monitoring after a tab closes, the browser exits, the laptop sleeps, power fails, or the network is lost. A disabled or covered camera may leave only an older frame or no frame. Audio may be blocked or paused by the browser. A temporary SMTP or network failure is retried only while this tab stays open: four attempts on the same event, then at most three more rounds a minute apart while the person remains. A later round uses a new event unless the server is still sending the original one. Nothing is stored for a later retry after the tab closes. SMTP acceptance does not guarantee delivery to the inbox; verify with a controlled test. Test with synthetic scenes; do not rely on this as a safety alarm.
 
 ### Standalone HomeSentinel Guard for Mac
 
