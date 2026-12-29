@@ -73,6 +73,22 @@ groups:
         annotations:
           summary: "HomeSentinel PostgreSQL exporter cannot reach the database"
           description: "PostgreSQL readiness has failed; API writes and authorization checks may be unavailable."
+      - alert: HomeSentinelPushStaleCompletion
+        expr: sum(increase(homesentinel_push_stale_completions_total[10m])) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "A Web Push worker finished a job it no longer owned"
+          description: "Claim fencing rejected a stale completion. Check slow push providers and the 20 second claim lease."
+      - alert: HomeSentinelOfflineScanFailures
+        expr: sum(increase(homesentinel_offline_scan_failures_total[10m])) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "HomeSentinel offline scans are failing"
+          description: "The offline monitor failed before commit. Camera-loss alerts may be delayed."
       - alert: HomeSentinelRedisUnavailable
         expr: redis_up == 0
         for: 1m

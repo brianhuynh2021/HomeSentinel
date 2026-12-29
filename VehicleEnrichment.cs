@@ -66,41 +66,81 @@ sealed class VehicleEnrichmentStore(Database database, IConnectionMultiplexer re
  }
  public async Task<bool> RetryFailed(string tenant,string eventId) {
   await using var c=await database.Open();
+  // attempts is the retry count. claim_version is ownership and is never reused.
   await using var q=new NpgsqlCommand("UPDATE vehicle_enrichments SET status='pending',attempts=0,next_attempt_at=now() WHERE tenant_id=@tenant AND event_id=@id AND status='failed'",c);
   q.Parameters.AddWithValue("tenant",tenant);q.Parameters.AddWithValue("id",eventId);
   return await q.ExecuteNonQueryAsync()==1;
  }
+ internal const string ClaimSql="""
+  WITH candidate AS (
+    SELECT tenant_id,event_id FROM vehicle_enrichments
+    WHERE status='pending' AND next_attempt_at<=now()
+    ORDER BY next_attempt_at,created_at,tenant_id,event_id
+    FOR UPDATE SKIP LOCKED LIMIT 1
+  )
+  UPDATE vehicle_enrichments v
+  SET attempts=v.attempts+1, claim_version=v.claim_version+1, next_attempt_at=now()+make_interval(secs=>@lease)
+  FROM candidate c
+  WHERE v.tenant_id=c.tenant_id AND v.event_id=c.event_id AND v.status='pending'
+  RETURNING v.tenant_id,v.event_id,v.attempts,v.claim_version
+  """;
+ internal const string CompleteSql="UPDATE vehicle_enrichments SET status='completed',vehicle_class=@class,provider=@provider,completed_at=now() WHERE tenant_id=@tenant AND event_id=@id AND status='pending' AND claim_version=@claim";
+ internal const string FailureSql="UPDATE vehicle_enrichments SET status=@status,next_attempt_at=now()+(@delay * interval '1 second') WHERE tenant_id=@tenant AND event_id=@id AND status='pending' AND claim_version=@claim";
+ internal const string ReleaseSql="UPDATE vehicle_enrichments SET attempts=attempts-1,next_attempt_at=now() WHERE tenant_id=@tenant AND event_id=@id AND status='pending' AND claim_version=@claim AND attempts>0";
  public async Task<bool> ProcessNext(IVehicleEnricher enricher, CancellationToken stop) {
-  await using var c=await database.Open();await using var tx=await c.BeginTransactionAsync(stop);
-  await using var select=new NpgsqlCommand("SELECT tenant_id,event_id,attempts FROM vehicle_enrichments WHERE status='pending' AND next_attempt_at<=now() ORDER BY next_attempt_at,created_at,tenant_id,event_id FOR UPDATE SKIP LOCKED LIMIT 1",c,tx);
-  await using var reader=await select.ExecuteReaderAsync(stop);
-  if(!await reader.ReadAsync(stop)){await reader.DisposeAsync();await tx.CommitAsync(stop);return false;}
-  var tenant=reader.GetString(0);var id=reader.GetString(1);var attempts=reader.GetInt32(2);await reader.DisposeAsync();
-  VehicleAttributes result;
-  using var providerStop=CancellationTokenSource.CreateLinkedTokenSource(stop);
-  try { result=await enricher.EnrichAsync(id,providerStop.Token).WaitAsync(ProviderTimeout,stop); if(result is null || string.IsNullOrWhiteSpace(result.VehicleClass) || string.IsNullOrWhiteSpace(result.Provider) || result.VehicleClass.Length>64 || result.Provider.Length>64)throw new InvalidOperationException("Invalid provider result."); }
-  catch(OperationCanceledException) when(stop.IsCancellationRequested) { providerStop.Cancel();throw; }
-  catch(Exception ex) {
-   providerStop.Cancel();
-   // The job remains durable and retryable; do not persist provider exception text or inputs.
-   var nextAttempt=attempts+1;var failed=nextAttempt>=MaxAttempts;
-   await using var failure=new NpgsqlCommand("UPDATE vehicle_enrichments SET attempts=@attempts,status=@status,next_attempt_at=now()+(@delay * interval '1 second') WHERE tenant_id=@tenant AND event_id=@id AND status='pending'",c,tx);
-   failure.Parameters.AddWithValue("attempts",nextAttempt);failure.Parameters.AddWithValue("status",failed?"failed":"pending");failure.Parameters.AddWithValue("delay",nextAttempt);failure.Parameters.AddWithValue("tenant",tenant);failure.Parameters.AddWithValue("id",id);
-   await failure.ExecuteNonQueryAsync(stop);await tx.CommitAsync(stop);
-   Observability.EnrichmentAttemptFailed(failed);
-   log.LogWarning("Synthetic enrichment attempt failed ({FailureType}); status {Status}",ex is TimeoutException?"timeout":"provider error",failed?"failed":"pending");
-   return true;
+  var lease=ConcurrencyLimits.Read("VEHICLE_ENRICHMENT_LEASE_SECONDS",20,6,120);
+  string tenant="";string id="";int attempts=0;long claim=0;bool found;
+  {
+   await using var c=await database.Open();await using var tx=await c.BeginTransactionAsync(stop);
+   await using var select=new NpgsqlCommand(ClaimSql,c,tx);
+   select.Parameters.AddWithValue("lease",lease);
+   await using(var reader=await select.ExecuteReaderAsync(stop)){
+    found=await reader.ReadAsync(stop);
+    if(found){tenant=reader.GetString(0);id=reader.GetString(1);attempts=reader.GetInt32(2);claim=reader.GetInt64(3);}
+   }
+   await tx.CommitAsync(stop);
   }
-  await using var update=new NpgsqlCommand("UPDATE vehicle_enrichments SET status='completed',vehicle_class=@class,provider=@provider,completed_at=now() WHERE tenant_id=@tenant AND event_id=@id AND status='pending'",c,tx);
-  update.Parameters.AddWithValue("class",result.VehicleClass);update.Parameters.AddWithValue("provider",result.Provider);update.Parameters.AddWithValue("tenant",tenant);update.Parameters.AddWithValue("id",id);
-  await update.ExecuteNonQueryAsync(stop);await tx.CommitAsync(stop);Observability.EnrichmentCompleted();
-  // Completed results are immutable. Delete any old entry defensively; TTL bounds staleness if Redis is unavailable.
-  try {await redis.GetDatabase().KeyDeleteAsync(VehicleCacheKey.For(tenant,id));} catch(RedisException ex) {log.LogWarning(ex,"Could not invalidate vehicle cache");}
-  return true;
+  if(!found)return false;
+  Observability.EnrichmentActive(1);
+  try {
+   VehicleAttributes result;
+   using var providerStop=CancellationTokenSource.CreateLinkedTokenSource(stop);
+   try { result=await enricher.EnrichAsync(id,providerStop.Token).WaitAsync(ProviderTimeout,stop); if(result is null || string.IsNullOrWhiteSpace(result.VehicleClass) || string.IsNullOrWhiteSpace(result.Provider) || result.VehicleClass.Length>64 || result.Provider.Length>64)throw new InvalidOperationException("Invalid provider result."); }
+   catch(OperationCanceledException) when(stop.IsCancellationRequested) { providerStop.Cancel();await ReleaseClaim(tenant,id,claim);throw; }
+   catch(Exception ex) {
+    providerStop.Cancel();
+    var failed=attempts>=MaxAttempts;
+    var wrote=await Finish(FailureSql,tenant,id,claim,stop,failed?"failed":"pending",attempts,null,null);
+    if(!wrote)Observability.EnrichmentStale();
+    else Observability.EnrichmentAttemptFailed(failed);
+    log.LogWarning("Synthetic enrichment attempt failed ({FailureType}); status {Status}",ex is TimeoutException?"timeout":"provider error",failed?"failed":"pending");
+    return true;
+   }
+   if(!await Finish(CompleteSql,tenant,id,claim,stop,null,0,result.VehicleClass,result.Provider)){Observability.EnrichmentStale();return true;}
+   Observability.EnrichmentCompleted();
+   try {await redis.GetDatabase().KeyDeleteAsync(VehicleCacheKey.For(tenant,id));} catch(RedisException ex) {log.LogWarning(ex,"Could not invalidate vehicle cache");}
+   return true;
+  } finally {Observability.EnrichmentActive(-1);}
+ }
+ async Task ReleaseClaim(string tenant,string id,long claim){
+  try{await Finish(ReleaseSql,tenant,id,claim,CancellationToken.None,null,0,null,null);}catch(Exception ex){log.LogWarning(ex,"Could not release a cancelled enrichment claim");}
+ }
+ async Task<bool> Finish(string sql,string tenant,string id,long claim,CancellationToken stop,string? status,int delay,string? vehicleClass,string? provider){
+  await using var c=await database.Open();
+  await using var q=new NpgsqlCommand(sql,c);
+  q.Parameters.AddWithValue("tenant",tenant);q.Parameters.AddWithValue("id",id);q.Parameters.AddWithValue("claim",claim);
+  if(status is not null){q.Parameters.AddWithValue("status",status);q.Parameters.AddWithValue("delay",delay);}
+  if(vehicleClass is not null){q.Parameters.AddWithValue("class",vehicleClass);q.Parameters.AddWithValue("provider",provider!);}
+  return await q.ExecuteNonQueryAsync(stop)==1;
  }
 }
 sealed class VehicleEnrichmentWorker(VehicleEnrichmentStore store, IVehicleEnricher enricher, ILogger<VehicleEnrichmentWorker> log) : BackgroundService {
  protected override async Task ExecuteAsync(CancellationToken stop) {
+  var concurrency=ConcurrencyLimits.Read("VEHICLE_ENRICHMENT_CONCURRENCY",1,1,4);
+  var loops=Enumerable.Range(0,concurrency).Select(_=>Loop(stop)).ToArray();
+  try{await Task.WhenAll(loops);}catch(OperationCanceledException) when(stop.IsCancellationRequested){}
+ }
+ async Task Loop(CancellationToken stop){
   while(!stop.IsCancellationRequested) try {
    if(!await store.ProcessNext(enricher,stop))await Task.Delay(TimeSpan.FromSeconds(1),stop);
   } catch(OperationCanceledException) when(stop.IsCancellationRequested) {break;}

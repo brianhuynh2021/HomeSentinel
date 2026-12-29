@@ -17,8 +17,10 @@ public sealed class FakeMail : IGuardMail
     public bool Ready { get; set; } = true;
     public int Sent;
     public bool Fail;
+    public bool Busy;
     public Task Send(IReadOnlyList<string> recipients, string reason, string camera, byte[]? jpeg, CancellationToken stop, DateTimeOffset? capturedAt)
     {
+        if (Busy) throw new LiteSmtpBusyException();
         if (Fail) throw new InvalidOperationException("smtp");
         Interlocked.Increment(ref Sent);
         return Task.CompletedTask;

@@ -3,6 +3,7 @@
 - [Architecture](docs/architecture.md)
 - [Vietnamese walkthrough](docs/architecture-walkthrough-vi.md)
 - [System design questions](docs/system-design-interview-vi.md)
+- [Concurrency](docs/concurrency-architecture.md) · [Đồng thời, tiếng Việt](docs/concurrency-architecture-vi.md)
 
 # HomeSentinel — camera event processing demo
 

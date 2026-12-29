@@ -12,7 +12,7 @@ public class VehicleStoreTests {
   var schema="vehicle_test_"+Guid.NewGuid().ToString("N");
   var baseConnection=Environment.GetEnvironmentVariable("TEST_DATABASE_URL")!;
   await using var admin=new NpgsqlConnection(baseConnection);await admin.OpenAsync();
-  await using(var create=new NpgsqlCommand($"CREATE SCHEMA {schema}; CREATE TABLE {schema}.vehicle_enrichments(tenant_id text NOT NULL,event_id text NOT NULL,status text NOT NULL DEFAULT 'pending',attempts integer NOT NULL DEFAULT 0,next_attempt_at timestamptz NOT NULL DEFAULT now(),vehicle_class text,provider text,created_at timestamptz NOT NULL DEFAULT now(),completed_at timestamptz,PRIMARY KEY(tenant_id,event_id))",admin)) await create.ExecuteNonQueryAsync();
+  await using(var create=new NpgsqlCommand($"CREATE SCHEMA {schema}; CREATE TABLE {schema}.vehicle_enrichments(tenant_id text NOT NULL,event_id text NOT NULL,status text NOT NULL DEFAULT 'pending',attempts integer NOT NULL DEFAULT 0,claim_version bigint NOT NULL DEFAULT 0,next_attempt_at timestamptz NOT NULL DEFAULT now(),vehicle_class text,provider text,created_at timestamptz NOT NULL DEFAULT now(),completed_at timestamptz,PRIMARY KEY(tenant_id,event_id))",admin)) await create.ExecuteNonQueryAsync();
   var redisOptions=ConfigurationOptions.Parse(Environment.GetEnvironmentVariable("TEST_REDIS_URL")!);redisOptions.AbortOnConnectFail=false;
   using var redis=await ConnectionMultiplexer.ConnectAsync(redisOptions);
   var connection=new NpgsqlConnectionStringBuilder(baseConnection){SearchPath=schema}.ConnectionString;
@@ -108,7 +108,7 @@ public class VehicleStoreTests {
  [DependencyFact] public async Task FailedJobBacksOffDoesNotBlockOtherJobsAndEventuallyFails() {
   var schema="retry_test_"+Guid.NewGuid().ToString("N");var baseConnection=Environment.GetEnvironmentVariable("TEST_DATABASE_URL")!;
   await using var admin=new NpgsqlConnection(baseConnection);await admin.OpenAsync();
-  await using(var create=new NpgsqlCommand($"CREATE SCHEMA {schema}; CREATE TABLE {schema}.vehicle_enrichments(tenant_id text NOT NULL,event_id text NOT NULL,status text NOT NULL DEFAULT 'pending',attempts integer NOT NULL DEFAULT 0,next_attempt_at timestamptz NOT NULL DEFAULT now(),vehicle_class text,provider text,created_at timestamptz NOT NULL DEFAULT now(),completed_at timestamptz,PRIMARY KEY(tenant_id,event_id))",admin))await create.ExecuteNonQueryAsync();
+  await using(var create=new NpgsqlCommand($"CREATE SCHEMA {schema}; CREATE TABLE {schema}.vehicle_enrichments(tenant_id text NOT NULL,event_id text NOT NULL,status text NOT NULL DEFAULT 'pending',attempts integer NOT NULL DEFAULT 0,claim_version bigint NOT NULL DEFAULT 0,next_attempt_at timestamptz NOT NULL DEFAULT now(),vehicle_class text,provider text,created_at timestamptz NOT NULL DEFAULT now(),completed_at timestamptz,PRIMARY KEY(tenant_id,event_id))",admin))await create.ExecuteNonQueryAsync();
   using var redis=await ConnectionMultiplexer.ConnectAsync(Environment.GetEnvironmentVariable("TEST_REDIS_URL")!);
   var connection=new NpgsqlConnectionStringBuilder(baseConnection){SearchPath=schema}.ConnectionString;
   var store=new VehicleEnrichmentStore(new Database(new Settings(connection,"unused")),redis,NullLogger<VehicleEnrichmentStore>.Instance);

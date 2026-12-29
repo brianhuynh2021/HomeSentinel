@@ -96,9 +96,28 @@ sealed class PushStore(Database db) {
   await tx.CommitAsync();
   return n==1;
  }
- public async Task<List<PushTarget>> Claim(){
+ // The returned attempts value is the claim version. A later claim increments it again.
+ // The 20 second lease is longer than the 8 second push HTTP timeout.
+ internal const string FinishRetrySql="UPDATE guard_push_queue SET due=now()+make_interval(secs=>@delay) WHERE id=@id AND attempts=@attempt";
+ internal const string FinishDeleteSql="DELETE FROM guard_push_queue WHERE id=@id AND attempts=@attempt";
+ internal const string FinishGoneSql="""
+  WITH owned AS (
+    DELETE FROM guard_push_queue WHERE id=@id AND attempts=@attempt RETURNING subscription
+  )
+  DELETE FROM guard_subscriptions s USING owned o WHERE s.id=o.subscription
+  """;
+ internal const string FinishGoneProbeSql="""
+  WITH owned AS (
+    DELETE FROM guard_push_queue WHERE id=@id AND attempts=@attempt RETURNING subscription
+  ),
+  dropped AS (
+    DELETE FROM guard_subscriptions s USING owned o WHERE s.id=o.subscription
+  )
+  SELECT count(*) FROM owned
+  """;
+ public async Task<List<PushTarget>> Claim(int limit, CancellationToken stop){
   await using var c=await db.Open();
-  await using var q=new NpgsqlCommand("""
+  await using var q=new NpgsqlCommand($"""
    DELETE FROM guard_push_queue WHERE id IN (SELECT id FROM guard_push_queue
      WHERE due<=now() AND (attempts>=3 OR created_at<now()-interval '90 seconds') LIMIT 100);
    WITH batch AS (
@@ -107,30 +126,33 @@ sealed class PushStore(Database db) {
      JOIN auth_memberships m ON m.tenant_id=s.tenant_id AND m.user_id=s.user_id
      JOIN auth_users u ON u.user_id=m.user_id AND NOT u.disabled AND u.token_version=s.version
      WHERE j.due<=now() AND j.created_at>=now()-interval '90 seconds' AND j.attempts<3
-     ORDER BY j.level DESC,j.id LIMIT 8 FOR UPDATE OF j SKIP LOCKED
+     ORDER BY j.level DESC,j.id LIMIT {limit} FOR UPDATE OF j SKIP LOCKED
    )
    UPDATE guard_push_queue j SET due=now()+interval '20 seconds',attempts=attempts+1 FROM batch b
    WHERE j.id=b.id RETURNING j.id,b.sub,b.endpoint,b.p256dh,b.auth,j.level,j.attempts
    """,c);
   var list=new List<PushTarget>();
-  await using var r=await q.ExecuteReaderAsync();
-  while(await r.ReadAsync())list.Add(new(r.GetInt64(0),r.GetGuid(1),new(r.GetString(2),new(r.GetString(3),r.GetString(4))),r.GetInt32(5),r.GetInt32(6)));
+  await using var r=await q.ExecuteReaderAsync(stop);
+  while(await r.ReadAsync(stop))list.Add(new(r.GetInt64(0),r.GetGuid(1),new(r.GetString(2),new(r.GetString(3),r.GetString(4))),r.GetInt32(5),r.GetInt32(6)));
   return list;
  }
- public async Task Finish(PushTarget job,HttpStatusCode code){
-  var sql=code switch {
-   HttpStatusCode.Gone or HttpStatusCode.NotFound=>"DELETE FROM guard_subscriptions WHERE id=@sub",
-   HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests or >=HttpStatusCode.InternalServerError when job.Attempts<3=>
-    "UPDATE guard_push_queue SET due=now()+make_interval(secs=>@delay) WHERE id=@id",
-   _=>"DELETE FROM guard_push_queue WHERE id=@id"
-  };
+ public async Task<bool> Finish(PushTarget job,HttpStatusCode code,CancellationToken stop){
+  var gone=code is HttpStatusCode.Gone or HttpStatusCode.NotFound;
+  var retry=!gone && (code is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests || code>=HttpStatusCode.InternalServerError) && job.Attempts<3;
   await using var c=await db.Open();
-  await using var q=new NpgsqlCommand(sql,c);
+  await using var q=new NpgsqlCommand(gone?FinishGoneProbeSql:retry?FinishRetrySql:FinishDeleteSql,c);
   q.Parameters.AddWithValue("id",job.Id);
+  q.Parameters.AddWithValue("attempt",job.Attempts);
   q.Parameters.AddWithValue("sub",job.Subscription);
   q.Parameters.AddWithValue("delay",job.Attempts*5);
-  await q.ExecuteNonQueryAsync();
+  bool owned;
+  if(gone) owned=Convert.ToInt64(await q.ExecuteScalarAsync(stop)??0)==1;
+  else owned=await q.ExecuteNonQueryAsync(stop)==1;
+  if(!owned)Observability.PushStale();
+  return owned;
  }
+ public Task<List<PushTarget>> Claim() => Claim(8, CancellationToken.None);
+ public async Task Finish(PushTarget job, HttpStatusCode code) { await Finish(job, code, CancellationToken.None); }
 }
 
 sealed class GuardPush(PushConfig config,PushStore store,ILogger<GuardPush> log):BackgroundService {
@@ -155,19 +177,29 @@ sealed class GuardPush(PushConfig config,PushStore store,ILogger<GuardPush> log)
  }
  protected override async Task ExecuteAsync(CancellationToken stop){
   if(!config.Enabled)return;
+  var limit=ConcurrencyLimits.Read("PUSH_WORKER_CONCURRENCY",8,1,8);
   using var http=new HttpClient(new SocketsHttpHandler{AllowAutoRedirect=false,UseCookies=false,PooledConnectionLifetime=TimeSpan.FromMinutes(10)}){Timeout=TimeSpan.FromSeconds(8)};
   while(!stop.IsCancellationRequested){
+   List<PushTarget> jobs;
+   try{jobs=await store.Claim(limit,stop);}
+   catch(OperationCanceledException) when(stop.IsCancellationRequested){return;}
+   catch(Exception){log.LogWarning("Push queue temporarily unavailable");try{await Task.Delay(3000,stop);}catch(OperationCanceledException){return;}continue;}
+   if(jobs.Count>0)Observability.PushClaimed(jobs.Count);
+   if(stop.IsCancellationRequested)return;
    try{
-    var jobs=await store.Claim();
-    await Task.WhenAll(jobs.Select(async job=>{
-     var code=await Deliver(job,config,http,stop);
-     if(code!=HttpStatusCode.Accepted)log.LogWarning("Push provider returned {Status}",(int)code);
-     await store.Finish(job,code);
-    }));
-    if(jobs.Count<8)await Task.Delay(1000,stop);
+    await Task.WhenAll(jobs.Select(job=>DeliverOne(job,http,stop)));
+    if(jobs.Count<limit)await Task.Delay(1000,stop);
    }catch(OperationCanceledException) when(stop.IsCancellationRequested){return;}
-   catch(Exception){log.LogWarning("Push queue temporarily unavailable");await Task.Delay(3000,stop);}
   }
+ }
+ async Task DeliverOne(PushTarget job,HttpClient http,CancellationToken stop){
+  try{
+   var code=await Deliver(job,config,http,stop);
+   if(code!=HttpStatusCode.Accepted)log.LogWarning("Push provider returned {Status}",(int)code);
+   var owned=await store.Finish(job,code,stop);
+   if(!owned)log.LogWarning("Ignored a stale push completion with status {Status}",(int)code);
+  }catch(OperationCanceledException) when(stop.IsCancellationRequested){}
+  catch(Exception ex){log.LogWarning("Push job failed ({FailureType})",ex.GetType().Name);}
  }
  public static void Map(WebApplication app){
   app.MapGet("/api/guard/push/key",(PushConfig cfg)=>Results.Ok(new {publicKey=cfg.PublicKey}));

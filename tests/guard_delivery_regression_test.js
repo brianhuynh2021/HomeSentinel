@@ -956,6 +956,47 @@ async function scenario(id, title, fn) {
     assert.deepEqual([detections, personMails(env).length], [1, 1]);
   });
 
+  await scenario('25', 'A second sample waits while detection is still running', async () => {
+    const env = boot();
+    await arm(env);
+    let release;
+    env.context.detectPeople = () => new Promise(resolve => { release = resolve; });
+    const first = env.run('guardSample()');
+    await tick();
+    assert.equal(env.run('guardSampling'), true);
+    await env.run('guardSample()');
+    assert.equal(personMails(env).length, 0);
+    release([]);
+    await first;
+    assert.equal(personMails(env).length, 0);
+  });
+
+  await scenario('26', 'A detector result that arrives after disarm does not send email', async () => {
+    const env = boot();
+    await arm(env);
+    let release;
+    env.context.detectPeople = () => new Promise(resolve => { release = () => resolve([{ bbox: [0, 0, 80, 160] }]); });
+    const pending = env.run('guardSample()');
+    await tick();
+    env.run('disarmGuard()');
+    release();
+    await pending;
+    assert.equal(personMails(env).length, 0);
+    assert.equal(env.run('guardArmed'), false);
+  });
+
+  await scenario('27', 'Repeated detector failures stop the guard without sending email', async () => {
+    const env = boot();
+    await arm(env);
+    env.context.detectPeople = async () => { throw new Error('detector unavailable'); };
+    for (let i = 0; i < 3; i++) await env.run('guardSample()');
+    assert.equal(env.run('guardArmed'), true);
+    await env.run('guardSample()');
+    await tick();
+    assert.equal(env.run('guardArmed'), false);
+    assert.equal(personMails(env).length, 0);
+  });
+
   const failed = results.filter(item => !item.ok);
   console.log('REGRESSION ' + (results.length - failed.length) + '/' + results.length + ' passed');
   if (failed.length) process.exitCode = 1;

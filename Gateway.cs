@@ -117,25 +117,53 @@ sealed class GatewayStore {
  public async Task<GatewayStatus> Status(string tenant,GatewayState state){await using var c=await Open();await using var q=c.CreateCommand();q.CommandText="SELECT COALESCE((SELECT sum(pending) FROM gateway_outbox_stats WHERE tenant_id=@tenant),0),COALESCE((SELECT sum(published) FROM gateway_outbox_stats WHERE tenant_id=@tenant),0),(SELECT value FROM gateway_settings WHERE tenant_id=@tenant AND key='paused'),(SELECT max(last_published_at) FROM gateway_outbox_stats WHERE tenant_id=@tenant)";q.Parameters.AddWithValue("@tenant",tenant);await using var r=await q.ExecuteReaderAsync();await r.ReadAsync();var (broker,check,error)=state.Read();return new(r.GetInt64(0),r.GetInt64(1),!r.IsDBNull(2)&&r.GetString(2)=="true",broker,check,r.IsDBNull(3)?null:r.GetFieldValue<DateTimeOffset>(3),error);}
 }
 sealed class GatewayPublisher(GatewayStore store, GatewayState state, ILogger<GatewayPublisher> log) : BackgroundService {
- protected override async Task ExecuteAsync(CancellationToken stop){var brokers=Environment.GetEnvironmentVariable("KAFKA_BOOTSTRAP")??"localhost:9092";
+ protected override async Task ExecuteAsync(CancellationToken stop){
+  var concurrency=ConcurrencyLimits.Read("GATEWAY_PUBLISH_CONCURRENCY",1,1,8);
+  var pool=int.TryParse(Environment.GetEnvironmentVariable("DB_POOL_MAX"),out var configuredPool)?Math.Clamp(configuredPool,1,100):10;
+  if(concurrency>pool)throw new InvalidOperationException("GATEWAY_PUBLISH_CONCURRENCY cannot exceed DB_POOL_MAX. Each publisher holds its own database connection during Kafka publish.");
+  var brokers=Environment.GetEnvironmentVariable("KAFKA_BOOTSTRAP")??"localhost:9092";
   var configuredDelay = Environment.GetEnvironmentVariable("GATEWAY_PUBLISH_INTERVAL_MS") ?? "0";
   if (!int.TryParse(configuredDelay, out var intervalMs) || intervalMs is < 0 or > 60000)
    throw new InvalidOperationException("GATEWAY_PUBLISH_INTERVAL_MS must be between 0 and 60000.");
-  using var producer=new ProducerBuilder<string,string>(new ProducerConfig{BootstrapServers=brokers,Acks=Acks.All,EnableIdempotence=true,MessageTimeoutMs=10000}).Build();using var admin=new AdminClientBuilder(new AdminClientConfig{BootstrapServers=brokers,SocketTimeoutMs=2000}).Build();var nextCheck=DateTime.MinValue;var nextBacklogSample=DateTime.MinValue;
+  using var producer=new ProducerBuilder<string,string>(new ProducerConfig{BootstrapServers=brokers,Acks=Acks.All,EnableIdempotence=true,MessageTimeoutMs=10000}).Build();
+  using var admin=new AdminClientBuilder(new AdminClientConfig{BootstrapServers=brokers,SocketTimeoutMs=2000}).Build();
+  var loops=new Task[concurrency+1];
+  loops[0]=MonitorAsync(admin,store,state,stop);
+  for(var i=0;i<concurrency;i++)loops[i+1]=PublishLoop(store,state,producer,intervalMs,log,stop);
+  try{await Task.WhenAll(loops);}
+  catch(OperationCanceledException) when(stop.IsCancellationRequested){}
+ }
+ static async Task PublishLoop(GatewayStore store,GatewayState state,IProducer<string,string> producer,int intervalMs,ILogger log,CancellationToken stop){
   while(!stop.IsCancellationRequested)try {
-   if(DateTime.UtcNow>=nextBacklogSample){var backlog=await store.OutboxBacklog();Observability.GatewayOutboxBacklog(backlog.Pending,backlog.OldestAgeSeconds);nextBacklogSample=DateTime.UtcNow.AddSeconds(15);}
-   if(DateTime.UtcNow>=nextCheck){try{var metadata=admin.GetMetadata(TimeSpan.FromSeconds(2));state.Checked(metadata.Brokers.Count>0);}catch(Exception){state.Checked(false,"Không kết nối được Kafka.");}nextCheck=DateTime.UtcNow.AddSeconds(5);}
-   var published=await store.PublishNextAsync(async(item,token)=>{
-    var e=JsonSerializer.Deserialize<HomeEvent>(item.Payload)! with {TenantId=item.TenantId};
-    ActivityContext.TryParse(item.TraceParent,item.TraceState,out var parent);
-    using var activity=Observability.Events.StartActivity("homesentinel.event.publish",ActivityKind.Producer,parent);
-    activity?.SetTag("messaging.system","kafka");activity?.SetTag("messaging.destination.name","home-events");
-    var headers=new Headers();if(activity is not null){headers.Add("traceparent",System.Text.Encoding.UTF8.GetBytes(activity.Id!));if(!string.IsNullOrEmpty(activity.TraceStateString))headers.Add("tracestate",System.Text.Encoding.UTF8.GetBytes(activity.TraceStateString));}
-    await producer.ProduceAsync("home-events",new Message<string,string>{Key=$"{item.TenantId}:{e.CameraId}",Value=JsonSerializer.Serialize(e),Headers=headers},token);
-   },stop);
-   if(!published){await Task.Delay(1000,stop);continue;}Observability.Published();state.Checked(true);
+   bool published;
+   Observability.GatewayPublishActive(1);
+   try{
+    published=await store.PublishNextAsync(async(item,token)=>{
+     var e=JsonSerializer.Deserialize<HomeEvent>(item.Payload)! with {TenantId=item.TenantId};
+     ActivityContext.TryParse(item.TraceParent,item.TraceState,out var parent);
+     using var activity=Observability.Events.StartActivity("homesentinel.event.publish",ActivityKind.Producer,parent);
+     activity?.SetTag("messaging.system","kafka");activity?.SetTag("messaging.destination.name","home-events");
+     var headers=new Headers();if(activity is not null){headers.Add("traceparent",System.Text.Encoding.UTF8.GetBytes(activity.Id!));if(!string.IsNullOrEmpty(activity.TraceStateString))headers.Add("tracestate",System.Text.Encoding.UTF8.GetBytes(activity.TraceStateString));}
+     await producer.ProduceAsync("home-events",new Message<string,string>{Key=HomeSecurity.PartitionKey(item.TenantId,e.CameraId),Value=JsonSerializer.Serialize(e),Headers=headers},token);
+    },stop);
+   }finally{Observability.GatewayPublishActive(-1);}
+   if(!published){await Task.Delay(1000,stop);continue;}
+   Observability.Published();state.Checked(true);
    if (intervalMs > 0) await Task.Delay(intervalMs, stop);
-  }catch(OperationCanceledException) when(stop.IsCancellationRequested){break;}catch(Exception ex){Observability.PublishError();state.Checked(false,"Chưa gửi được event; gateway sẽ thử lại.");log.LogWarning(ex,"Gateway delivery failed; event remains in PostgreSQL outbox");await Task.Delay(2000,stop);}
+  }catch(OperationCanceledException) when(stop.IsCancellationRequested){break;}
+   catch(Exception ex){Observability.PublishError();state.Checked(false,"Chưa gửi được event; gateway sẽ thử lại.");log.LogWarning(ex,"Gateway delivery failed; event remains in PostgreSQL outbox");try{await Task.Delay(2000,stop);}catch(OperationCanceledException){break;}}
+ }
+ static async Task MonitorAsync(IAdminClient admin,GatewayStore store,GatewayState state,CancellationToken stop){
+  var nextBacklog=DateTime.MinValue;
+  while(!stop.IsCancellationRequested){
+   try{var metadata=admin.GetMetadata(TimeSpan.FromSeconds(2));state.Checked(metadata.Brokers.Count>0);}
+   catch(Exception){state.Checked(false,"Không kết nối được Kafka.");}
+   if(DateTime.UtcNow>=nextBacklog){
+    try{var backlog=await store.OutboxBacklog();Observability.GatewayOutboxBacklog(backlog.Pending,backlog.OldestAgeSeconds);}catch(Exception){}
+    nextBacklog=DateTime.UtcNow.AddSeconds(15);
+   }
+   try{await Task.Delay(5000,stop);}catch(OperationCanceledException){break;}
+  }
  }
 }
 static class GatewayProxy {

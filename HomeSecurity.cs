@@ -47,6 +47,13 @@ static class HomeEndpoints {
 }
 record ReviewInput(string Status);
 sealed class HomeSecurity(Database database) {
+ internal static string PartitionKey(string tenantId, string cameraId) => tenantId + ":" + cameraId;
+ // A replica may scan again only after the interval, minus two seconds of scheduler skew.
+ internal static bool OfflineScanDue(DateTimeOffset? lastSuccess, DateTimeOffset now, int intervalSeconds) {
+  if (lastSuccess is null) return true;
+  var skew = Math.Max(intervalSeconds - 2, 1);
+  return lastSuccess.Value <= now.AddSeconds(-skew);
+ }
  public static bool IsIncident(string type) => type is "person_near_vehicle" or "unknown_vehicle" or "vehicle_departed"
   or "vehicle_missing" or "vehicle_shifted" or "vehicle_exited"
   or "motion_detected" or "asset_motion" or "vehicle_detected_synthetic" or "door_vibration" or "vehicle_movement" or "person_lingering";
@@ -71,12 +78,15 @@ sealed class HomeSecurity(Database database) {
  CREATE TABLE IF NOT EXISTS vehicle_enrichments(tenant_id text NOT NULL,event_id text NOT NULL,status text NOT NULL DEFAULT 'pending',vehicle_class text,provider text,created_at timestamptz NOT NULL DEFAULT now(),completed_at timestamptz,PRIMARY KEY(tenant_id,event_id),FOREIGN KEY(tenant_id,event_id) REFERENCES tenant_home_events(tenant_id,event_id));
  ALTER TABLE vehicle_enrichments ADD COLUMN IF NOT EXISTS attempts integer NOT NULL DEFAULT 0;
  ALTER TABLE vehicle_enrichments ADD COLUMN IF NOT EXISTS next_attempt_at timestamptz NOT NULL DEFAULT now();
+ ALTER TABLE vehicle_enrichments ADD COLUMN IF NOT EXISTS claim_version bigint NOT NULL DEFAULT 0;
  DROP INDEX IF EXISTS vehicle_enrichments_pending;
  CREATE INDEX IF NOT EXISTS vehicle_enrichments_due ON vehicle_enrichments(next_attempt_at,created_at,tenant_id,event_id) WHERE status='pending';
  CREATE TABLE IF NOT EXISTS tenant_processed_events(tenant_id text NOT NULL,event_id text NOT NULL,status text NOT NULL,error text,processed_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(tenant_id,event_id));
  CREATE INDEX IF NOT EXISTS tenant_home_events_timeline ON tenant_home_events(tenant_id,occurred_at DESC,event_id DESC) WHERE type <> 'heartbeat';
  CREATE INDEX IF NOT EXISTS tenant_home_heartbeats_retention ON tenant_home_events(tenant_id,occurred_at,event_id) WHERE type='heartbeat';
  CREATE INDEX IF NOT EXISTS tenant_home_alerts_timeline ON tenant_home_alerts(tenant_id,created_at DESC);
+ CREATE TABLE IF NOT EXISTS home_offline_scans(id boolean PRIMARY KEY DEFAULT true CHECK (id), last_success_at timestamptz);
+ INSERT INTO home_offline_scans(id) VALUES (true) ON CONFLICT DO NOTHING;
  INSERT INTO tenant_home_cameras(tenant_id,camera_id,name,zone,last_seen) VALUES('local-demo','front','Camera sân trước','Sân trước',now()),('local-demo','gate','Camera cổng','Cổng và trước nhà',now()),('local-demo','back','Camera sau nhà','Sau nhà',now()) ON CONFLICT DO NOTHING;
  INSERT INTO tenant_home_rules(tenant_id,person_enabled,unknown_enabled,departure_enabled,offline_enabled,start_hour,end_hour,minimum_seconds,motion_enabled) SELECT 'local-demo',person_enabled,unknown_enabled,departure_enabled,offline_enabled,start_hour,end_hour,minimum_seconds,motion_enabled FROM home_rules WHERE id=1 ON CONFLICT DO NOTHING;
  INSERT INTO tenant_home_events(tenant_id,event_id,camera_id,type,occurred_at,duration_seconds,plate) SELECT 'local-demo',event_id,camera_id,type,occurred_at,duration_seconds,plate FROM home_events ON CONFLICT DO NOTHING;
@@ -173,14 +183,72 @@ sealed class HomeSecurity(Database database) {
    await using var q=new NpgsqlCommand("INSERT INTO tenant_home_alerts(tenant_id,id,camera_id,title,detail,created_at,kind,bucket) VALUES(@tenant,@id,@camera,@title,@detail,@at,@kind,@bucket) ON CONFLICT(tenant_id,camera_id,kind,bucket) DO NOTHING",c,tx);q.Parameters.AddWithValue("tenant",tenant);q.Parameters.AddWithValue("id",Guid.NewGuid().ToString("N"));q.Parameters.AddWithValue("camera",e.CameraId);q.Parameters.AddWithValue("title",title);q.Parameters.AddWithValue("detail",detail);q.Parameters.AddWithValue("at",e.OccurredAt.ToUniversalTime());q.Parameters.AddWithValue("kind",e.Type);q.Parameters.AddWithValue("bucket",e.OccurredAt.ToUnixTimeSeconds()/300);await q.ExecuteNonQueryAsync();}
   await using(var q=new NpgsqlCommand("UPDATE tenant_processed_events SET status='processed' WHERE tenant_id=@tenant AND event_id=@id",c,tx)){q.Parameters.AddWithValue("tenant",tenant);q.Parameters.AddWithValue("id",e.EventId);await q.ExecuteNonQueryAsync();}await tx.CommitAsync();Observability.Processed();
  }
- public async Task CheckOffline(){await using var c=await database.Open();await using var tx=await c.BeginTransactionAsync();await using(var election=new NpgsqlCommand("SELECT pg_try_advisory_xact_lock(918277)",c,tx)){if(!(bool)(await election.ExecuteScalarAsync())!)return;}await using var q=new NpgsqlCommand("""
- INSERT INTO tenant_home_alerts(tenant_id,id,camera_id,title,detail,created_at,kind,bucket)
- SELECT c.tenant_id,'offline-'||c.camera_id||'-'||floor(extract(epoch from c.last_seen))::text,c.camera_id,'Camera mất kết nối','Không nhận được heartbeat trong 5 phút. Kiểm tra kết nối camera.',now(),'offline',floor(extract(epoch from c.last_seen))::bigint
- FROM tenant_home_cameras c JOIN tenant_home_rules r USING(tenant_id) WHERE c.last_seen < now()-interval '5 minutes' AND r.offline_enabled ON CONFLICT DO NOTHING
- """,c,tx);await q.ExecuteNonQueryAsync();await tx.CommitAsync();}
+ public readonly record struct OfflineScan(bool Ran, int Alerts);
+ public async Task<OfflineScan> CheckOffline(CancellationToken stop = default){
+  var interval=ConcurrencyLimits.Read("OFFLINE_SCAN_INTERVAL_SECONDS",30,5,3600);
+  await using var c=await database.Open();
+  await using var tx=await c.BeginTransactionAsync(stop);
+  await using(var election=new NpgsqlCommand("SELECT pg_try_advisory_xact_lock(918277)",c,tx)){
+   if(!(bool)(await election.ExecuteScalarAsync(stop))!){await tx.RollbackAsync(stop);Observability.OfflineScanSkipped();return new(false,0);}
+  }
+  await using(var due=new NpgsqlCommand("SELECT last_success_at IS NULL OR last_success_at <= now() - make_interval(secs => GREATEST(@interval - 2, 1)) FROM home_offline_scans WHERE id",c,tx)){
+   due.Parameters.AddWithValue("interval",interval);
+   if(await due.ExecuteScalarAsync(stop) is not true){await tx.CommitAsync(stop);Observability.OfflineScanSkipped();return new(false,0);}
+  }
+  var started=Stopwatch.GetTimestamp();
+  int alerts;
+  await using(var q=new NpgsqlCommand("""
+   WITH inserted AS (
+    INSERT INTO tenant_home_alerts(tenant_id,id,camera_id,title,detail,created_at,kind,bucket)
+    SELECT c.tenant_id,'offline-'||c.camera_id||'-'||floor(extract(epoch from c.last_seen))::text,c.camera_id,'Camera mất kết nối','Không nhận được heartbeat trong 5 phút. Kiểm tra kết nối camera.',now(),'offline',floor(extract(epoch from c.last_seen))::bigint
+    FROM tenant_home_cameras c JOIN tenant_home_rules r USING(tenant_id) WHERE c.last_seen < now()-interval '5 minutes' AND r.offline_enabled ON CONFLICT DO NOTHING
+    RETURNING 1
+   )
+   SELECT count(*)::int FROM inserted
+   """,c,tx)){alerts=Convert.ToInt32(await q.ExecuteScalarAsync(stop));}
+  await using(var mark=new NpgsqlCommand("UPDATE home_offline_scans SET last_success_at=now() WHERE id",c,tx))await mark.ExecuteNonQueryAsync(stop);
+  await tx.CommitAsync(stop);
+  Observability.OfflineScanCompleted(Stopwatch.GetElapsedTime(started),alerts);
+  return new(true,alerts);
+ }
+}
+sealed class HomeOfflineMonitor(HomeSecurity db, ILogger<HomeOfflineMonitor> log) : BackgroundService {
+ readonly SemaphoreSlim gate=new(1,1);
+ protected override async Task ExecuteAsync(CancellationToken stop){
+  var interval=ConcurrencyLimits.Read("OFFLINE_SCAN_INTERVAL_SECONDS",30,5,3600);
+  using var timer=new PeriodicTimer(TimeSpan.FromSeconds(interval));
+  await Scan(stop);
+  while(await timer.WaitForNextTickAsync(stop))await Scan(stop);
+ }
+ async Task Scan(CancellationToken stop){
+  if(!await gate.WaitAsync(0,stop)){Observability.OfflineScanSkipped();return;}
+  try{await db.CheckOffline(stop);}
+  catch(OperationCanceledException) when(stop.IsCancellationRequested){throw;}
+  catch(Exception ex){Observability.OfflineScanFailed();log.LogWarning(ex,"Offline scan failed");}
+  finally{gate.Release();}
+ }
+ public override void Dispose(){gate.Dispose();base.Dispose();}
 }
 sealed class HomeWorker(Settings s, HomeSecurity db, Producer producer, ILogger<HomeWorker> log) : BackgroundService {
- protected override async Task ExecuteAsync(CancellationToken stop){using var consumer=new ConsumerBuilder<string,string>(new ConsumerConfig{BootstrapServers=s.Kafka,GroupId="homesentinel-home-workers",AutoOffsetReset=AutoOffsetReset.Earliest,EnableAutoCommit=false,EnableAutoOffsetStore=false}).Build();consumer.Subscribe("home-events");var next=DateTime.UtcNow;
-  while(!stop.IsCancellationRequested)try {if(DateTime.UtcNow>=next){await db.CheckOffline();next=DateTime.UtcNow.AddSeconds(30);}var message=consumer.Consume(TimeSpan.FromSeconds(1));if(message is null)continue;ActivityContext.TryParse(message.Message.Headers?.LastOrDefault(h=>h.Key=="traceparent")?.GetValueBytes() is { } traceparent?System.Text.Encoding.UTF8.GetString(traceparent):null,message.Message.Headers?.LastOrDefault(h=>h.Key=="tracestate")?.GetValueBytes() is { } tracestate?System.Text.Encoding.UTF8.GetString(tracestate):null,out var parent);using var activity=Observability.Events.StartActivity("homesentinel.event.process",ActivityKind.Consumer,parent);activity?.SetTag("messaging.system","kafka");activity?.SetTag("messaging.destination.name","home-events");activity?.SetTag("messaging.operation.type","process");HomeEvent? e;try{e=JsonSerializer.Deserialize<HomeEvent>(message.Message.Value);if(!HomeSecurity.Valid(e) || !await db.HasCamera(e!.TenantId!,e.CameraId))throw new JsonException("Invalid home event");}catch(JsonException ex){log.LogWarning(ex,"Invalid home event; sending to dead-letter topic");await producer.SendHomeDeadLetter(message.Message.Value);Observability.Invalid();consumer.Commit(message);continue;}await db.Process(e!);consumer.Commit(message);
-  }catch(OperationCanceledException) when(stop.IsCancellationRequested){break;}catch(Exception ex){Observability.WorkerError();log.LogError(ex,"Home processing failed; retrying without committing");await Task.Delay(2000,stop);consumer.Unsubscribe();consumer.Subscribe("home-events");}consumer.Close(); }
+ protected override async Task ExecuteAsync(CancellationToken stop){
+  using var consumer=new ConsumerBuilder<string,string>(new ConsumerConfig{BootstrapServers=s.Kafka,GroupId="homesentinel-home-workers",AutoOffsetReset=AutoOffsetReset.Earliest,EnableAutoCommit=false,EnableAutoOffsetStore=false}).Build();
+  using var wake=stop.Register(()=>{try{consumer.Close();}catch(KafkaException){}});
+  consumer.Subscribe("home-events");
+  while(!stop.IsCancellationRequested)try {
+   var message=consumer.Consume(TimeSpan.FromSeconds(1));
+   if(message is null)continue;
+   if(stop.IsCancellationRequested)break;
+   ActivityContext.TryParse(message.Message.Headers?.LastOrDefault(h=>h.Key=="traceparent")?.GetValueBytes() is { } traceparent?System.Text.Encoding.UTF8.GetString(traceparent):null,message.Message.Headers?.LastOrDefault(h=>h.Key=="tracestate")?.GetValueBytes() is { } tracestate?System.Text.Encoding.UTF8.GetString(tracestate):null,out var parent);
+   using var activity=Observability.Events.StartActivity("homesentinel.event.process",ActivityKind.Consumer,parent);
+   activity?.SetTag("messaging.system","kafka");activity?.SetTag("messaging.destination.name","home-events");activity?.SetTag("messaging.operation.type","process");
+   HomeEvent? e;
+   try{e=JsonSerializer.Deserialize<HomeEvent>(message.Message.Value);if(!HomeSecurity.Valid(e) || !await db.HasCamera(e!.TenantId!,e.CameraId))throw new JsonException("Invalid home event");}
+   catch(JsonException ex){log.LogWarning(ex,"Invalid home event; sending to dead-letter topic");await producer.SendHomeDeadLetter(message.Message.Value);Observability.Invalid();if(!stop.IsCancellationRequested)consumer.Commit(message);continue;}
+   await db.Process(e!);
+   if(!stop.IsCancellationRequested)consumer.Commit(message);
+  }catch(OperationCanceledException) when(stop.IsCancellationRequested){break;}
+   catch(KafkaException) when(stop.IsCancellationRequested){break;}
+   catch(Exception ex){Observability.WorkerError();log.LogError(ex,"Home processing failed; retrying without committing");try{await Task.Delay(2000,stop);}catch(OperationCanceledException){break;}try{consumer.Unsubscribe();consumer.Subscribe("home-events");}catch(KafkaException) when(stop.IsCancellationRequested){break;}}
+  try{consumer.Close();}catch(KafkaException){}
+ }
 }

@@ -67,7 +67,9 @@ sealed class GuardMailer : IGuardMailer {
  readonly string from=Environment.GetEnvironmentVariable("GUARD_SMTP_FROM")??"";
  readonly int port=int.TryParse(Environment.GetEnvironmentVariable("GUARD_SMTP_PORT"),out var p)?p:587;
  public bool Ready => !string.IsNullOrWhiteSpace(host) && !string.IsNullOrWhiteSpace(user) && !string.IsNullOrWhiteSpace(password) && MailAddress.TryCreate(from,out _) && port is > 0 and <= 65535;
- public async Task Send(IReadOnlyList<string> recipients,string reason,string camera,byte[]? jpeg,CancellationToken stop,DateTimeOffset? capturedAt=null) {
+ public Task Send(IReadOnlyList<string> recipients,string reason,string camera,byte[]? jpeg,CancellationToken stop,DateTimeOffset? capturedAt=null) =>
+  SendOnce(recipients,reason,camera,jpeg,stop,capturedAt);
+ async Task SendOnce(IReadOnlyList<string> recipients,string reason,string camera,byte[]? jpeg,CancellationToken stop,DateTimeOffset? capturedAt) {
   using var message=new MailMessage {
    From=new MailAddress(from),
    Subject=reason=="test"?"HomeSentinel: ảnh thử từ điện thoại":reason=="person_approaching"?"HomeSentinel: người di chuyển trước camera":reason=="person"?"HomeSentinel: phát hiện người":reason=="motion"?"HomeSentinel: phát hiện chuyển động":"HomeSentinel: camera bị ngắt",
@@ -104,10 +106,40 @@ end
 if redis.call('EXISTS', camera)==1 then return 0 end
 local n=tonumber(redis.call('GET', tenant) or '0')
 if n>=cap then return 0 end
-redis.call('SET', camera, '1', 'PX', rateTtl)
+local token=ARGV[5]
+if not token or token=='' then token='1' end
+local windowKey=tenant .. ':owner'
 local nextn=redis.call('INCR', tenant)
-if nextn==1 then redis.call('PEXPIRE', tenant, rateTtl) end
+local window
+if nextn==1 then
+  window=token
+  redis.call('SET', windowKey, window, 'PX', rateTtl)
+  redis.call('PEXPIRE', tenant, rateTtl)
+else
+  window=redis.call('GET', windowKey)
+  if not window then
+    window=token
+    redis.call('SET', windowKey, window, 'PX', rateTtl)
+  end
+end
+redis.call('SET', camera, token .. '|' .. window, 'PX', rateTtl)
 if ARGV[4]=='1' then redis.call('SET', event, 'sending', 'PX', eventTtl) end
+return 1
+";
+ // ARGV[1] is the reservation token. A late release whose token no longer matches does not delete a newer camera reservation or decrement a newer tenant window.
+ internal const string ReleaseScript=@"
+local current=redis.call('GET', KEYS[1])
+if not current then return 0 end
+local token,window=string.match(current, '^([^|]+)|(.+)$')
+if token~=ARGV[1] then return 0 end
+redis.call('DEL', KEYS[1])
+local windowKey=KEYS[2] .. ':owner'
+if redis.call('GET', windowKey)~=window then return 1 end
+local n=tonumber(redis.call('GET', KEYS[2]) or '0')
+if n>0 then
+  n=redis.call('DECR', KEYS[2])
+  if n<=0 then redis.call('DEL', KEYS[2]) redis.call('DEL', windowKey) end
+end
 return 1
 ";
 }
@@ -208,31 +240,52 @@ static class GuardCameraEndpoints {
     useEvent=true;eventKey=GuardMailWindow.EventKey(tenant,browserEvent);
    }
    var rateTtlMs=quotaReason=="person"?2000:30000;
-   long reservation;
+   var reservationToken=Guid.NewGuid().ToString("N");
+   var sendStop=digest is null?ctx.RequestAborted:stop;
    try {
-    reservation=(long)await redis.GetDatabase().ScriptEvaluateAsync(GuardMailWindow.ReserveScript,new RedisKey[]{GuardMailWindow.CameraKey(tenant,camera,quotaReason),GuardMailWindow.TenantKey(tenant,quotaReason),eventKey},new RedisValue[]{rateTtlMs,GuardMailWindow.TenantCameraCap,useEvent?20000:0,useEvent?1:0});
-   } catch(RedisException){return Results.Json(new {message="Tạm thời không thể kiểm soát tần suất gửi email."},statusCode:503);}
-   if(reservation==2)return Results.Ok(new {sent=true,status="sent",hasPhoto=jpeg is not null,recipientCount=recipients.Length});
-   if(reservation==3)return Results.Json(new {sent=false,status="unknown",message="Không xác nhận được kết quả SMTP; không tự gửi lại để tránh email trùng."},statusCode:200);
-   if(reservation==4){ctx.Response.Headers.RetryAfter="2";return Results.Json(new {sent=false,status="sending"},statusCode:202);}
-   if(reservation==5)return Results.Json(new {message="Không gửi được email. Kiểm tra cấu hình SMTP và kết nối."},statusCode:422);
-   if(reservation!=1){ctx.Response.Headers.RetryAfter=quotaReason=="person"?"2":"30";return Results.Json(new {message=quotaReason=="person"?"Cảnh báo người vừa được gửi; hãy đợi 2 giây.":"Cảnh báo cùng loại vừa được kích hoạt; hãy đợi 30 giây."},statusCode:429);}
-   if(digest is not null) {
-    var previous=await native!.Reserve(device!,eventId,digest);if(previous is not null)return ReceiptResult(previous);
-   }
-   try {
-    await mailer.Send(recipients,reason,camera,jpeg,digest is null?ctx.RequestAborted:stop,capturedAt);
-    if(digest is not null)await native!.Complete(device!,eventId,"sent");
-    await MarkBrowserEvent(redis,useEvent,eventKey,"sent");
-    return Results.Ok(new {sent=true,status="sent",hasPhoto=jpeg is not null,recipientCount=recipients.Length});
-   }
-   catch(OperationCanceledException) when(ctx.RequestAborted.IsCancellationRequested){await MarkBrowserEvent(redis,useEvent,eventKey,"unknown");throw;}
-   catch(Exception ex) when(ex is SmtpException or OperationCanceledException or InvalidOperationException) {
-    if(digest is not null) {await native!.Complete(device!,eventId,"unknown");return ReceiptResult(new("unknown",true));}
-    if(ex is OperationCanceledException){await MarkBrowserEvent(redis,useEvent,eventKey,"unknown");return Results.Json(new {sent=false,status="unknown",message="Không xác nhận được kết quả SMTP; không tự gửi lại để tránh email trùng."},statusCode:200);}
-    var permanent=ex is InvalidOperationException || ex is SmtpException smtp && smtp.StatusCode is SmtpStatusCode.ClientNotPermitted or SmtpStatusCode.MustIssueStartTlsFirst or SmtpStatusCode.MailboxUnavailable or SmtpStatusCode.MailboxNameNotAllowed or SmtpStatusCode.TransactionFailed or SmtpStatusCode.UserNotLocalTryAlternatePath or SmtpStatusCode.ExceededStorageAllocation or SmtpStatusCode.UserNotLocalWillForward;
-    await MarkBrowserEvent(redis,useEvent,eventKey,permanent?"rejected":"failed");
-    return Results.Json(new {message="Không gửi được email. Kiểm tra cấu hình SMTP và kết nối."},statusCode:permanent?422:502);
+    IResult? gated=null;
+    await SmtpDeliveryGate.Shared.RunAsync(async token => {
+     long reservation;
+     try {
+      reservation=(long)await redis.GetDatabase().ScriptEvaluateAsync(GuardMailWindow.ReserveScript,new RedisKey[]{GuardMailWindow.CameraKey(tenant,camera,quotaReason),GuardMailWindow.TenantKey(tenant,quotaReason),eventKey},new RedisValue[]{rateTtlMs,GuardMailWindow.TenantCameraCap,useEvent?20000:0,useEvent?1:0,reservationToken});
+     } catch(RedisException){gated=Results.Json(new {message="Tạm thời không thể kiểm soát tần suất gửi email."},statusCode:503);return;}
+     if(reservation==2){gated=Results.Ok(new {sent=true,status="sent",hasPhoto=jpeg is not null,recipientCount=recipients.Length});return;}
+     if(reservation==3){gated=Results.Json(new {sent=false,status="unknown",message="Không xác nhận được kết quả SMTP; không tự gửi lại để tránh email trùng."},statusCode:200);return;}
+     if(reservation==4){ctx.Response.Headers.RetryAfter="2";gated=Results.Json(new {sent=false,status="sending"},statusCode:202);return;}
+     if(reservation==5){gated=Results.Json(new {message="Không gửi được email. Kiểm tra cấu hình SMTP và kết nối."},statusCode:422);return;}
+     if(reservation!=1){ctx.Response.Headers.RetryAfter=quotaReason=="person"?"2":"30";gated=Results.Json(new {message=quotaReason=="person"?"Cảnh báo người vừa được gửi; hãy đợi 2 giây.":"Cảnh báo cùng loại vừa được kích hoạt; hãy đợi 30 giây."},statusCode:429);return;}
+     if(digest is not null) {
+      var previous=await native!.Reserve(device!,eventId,digest);if(previous is not null){gated=ReceiptResult(previous);return;}
+     }
+     try {
+      await mailer.Send(recipients,reason,camera,jpeg,token,capturedAt);
+      if(digest is not null)await native!.Complete(device!,eventId,"sent");
+      await MarkBrowserEvent(redis,useEvent,eventKey,"sent");
+      gated=Results.Ok(new {sent=true,status="sent",hasPhoto=jpeg is not null,recipientCount=recipients.Length});
+     }
+     catch(SmtpBusyException){
+      await ReleaseMailReservation(redis,tenant,camera,quotaReason,reservationToken);
+      if(digest is not null)await native!.ReleaseSending(device!,eventId);
+      await MarkBrowserEvent(redis,useEvent,eventKey,"failed");
+      throw;
+     }
+     catch(OperationCanceledException) when(ctx.RequestAborted.IsCancellationRequested){await MarkBrowserEvent(redis,useEvent,eventKey,"unknown");throw;}
+     catch(Exception ex) when(ex is SmtpException or OperationCanceledException or InvalidOperationException) {
+      if(digest is not null) {await native!.Complete(device!,eventId,"unknown");gated=ReceiptResult(new("unknown",true));return;}
+      if(ex is OperationCanceledException){await MarkBrowserEvent(redis,useEvent,eventKey,"unknown");gated=Results.Json(new {sent=false,status="unknown",message="Không xác nhận được kết quả SMTP; không tự gửi lại để tránh email trùng."},statusCode:200);return;}
+      var permanent=ex is InvalidOperationException || ex is SmtpException smtp && smtp.StatusCode is SmtpStatusCode.ClientNotPermitted or SmtpStatusCode.MustIssueStartTlsFirst or SmtpStatusCode.MailboxUnavailable or SmtpStatusCode.MailboxNameNotAllowed or SmtpStatusCode.TransactionFailed or SmtpStatusCode.UserNotLocalTryAlternatePath or SmtpStatusCode.ExceededStorageAllocation or SmtpStatusCode.UserNotLocalWillForward;
+      await MarkBrowserEvent(redis,useEvent,eventKey,permanent?"rejected":"failed");
+      gated=Results.Json(new {message="Không gửi được email. Kiểm tra cấu hình SMTP và kết nối."},statusCode:permanent?422:502);
+     }
+    },sendStop);
+    return gated??Results.StatusCode(500);
+   } catch(SmtpBusyException){
+    ctx.Response.Headers.RetryAfter="2";
+    return Results.Json(new {message="Hàng đợi gửi email đang đầy. Hãy thử lại."},statusCode:503);
    }
   }
+ static async Task ReleaseMailReservation(IConnectionMultiplexer redis,string tenant,string camera,string quotaReason,string reservationToken){
+  try{await redis.GetDatabase().ScriptEvaluateAsync(GuardMailWindow.ReleaseScript,new RedisKey[]{GuardMailWindow.CameraKey(tenant,camera,quotaReason),GuardMailWindow.TenantKey(tenant,quotaReason)},new RedisValue[]{reservationToken});}
+  catch(RedisException){}
+ }
 }

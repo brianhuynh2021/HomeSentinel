@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -40,17 +41,27 @@ sealed class IdentityStore(Database database,HomeSecurity homes,DistributedQuota
   await tx.CommitAsync();
   await homes.ProvisionTenant("local-demo");
  }
- public async Task<LoginResult?> Login(LoginInput input) {
+ public async Task<LoginResult?> Login(LoginInput input, CancellationToken stop = default) {
   if(string.IsNullOrWhiteSpace(input.Username)||input.Username.Length>64||string.IsNullOrEmpty(input.Password)||input.Password.Length>256) return null;
+  var snapshot=await ReadLogin(input,stop);
+  var stored=snapshot?.PasswordHash??DummyPasswordHash;
+  var ok=await PasswordHasherGate.Shared.RunCpu(()=>{var started=Stopwatch.GetTimestamp();try{return Verify(input.Password,stored);}finally{Observability.AuthHashDuration(Stopwatch.GetTimestamp()-started);}},stop);
+  if(snapshot is null||!ok) return null;
+  var fresh=await ReadLogin(input,stop);
+  if(fresh is null||!SameHash(fresh.PasswordHash,snapshot.PasswordHash)) return null;
+  var expires=DateTimeOffset.UtcNow.AddMinutes(15);var identity=new SessionIdentity(fresh.Id,fresh.Username,fresh.Tenant,fresh.Role,expires,fresh.AuthVersion);
+  return new(Sign(identity),"Bearer",expires,identity);
+ }
+ sealed record LoginSnapshot(string Id,string Username,string PasswordHash,string Tenant,string Role,int AuthVersion);
+ async Task<LoginSnapshot?> ReadLogin(LoginInput input, CancellationToken stop) {
   await using var c=await database.Open();
   await using var q=new NpgsqlCommand("SELECT u.user_id,u.username,u.password_hash,m.tenant_id,m.role,u.token_version FROM auth_users u JOIN auth_memberships m USING(user_id) WHERE lower(u.username)=lower(@username) AND NOT u.disabled AND (@tenant IS NULL OR m.tenant_id=@tenant) ORDER BY (m.tenant_id='local-demo') DESC,m.tenant_id LIMIT 1",c);
   q.Parameters.AddWithValue("username",input.Username.Trim());q.Parameters.AddWithValue("tenant",NpgsqlTypes.NpgsqlDbType.Text,(object?)input.TenantId??DBNull.Value);
-  await using var r=await q.ExecuteReaderAsync(); if(!await r.ReadAsync()){_ = Verify(input.Password,DummyPasswordHash);return null;}
-  var id=r.GetString(0);var username=r.GetString(1);var stored=r.GetString(2);var tenant=r.GetString(3);var role=r.GetString(4);var authVersion=r.GetInt32(5);r.Close();
-  if(!Verify(input.Password,stored)) return null;
-  var expires=DateTimeOffset.UtcNow.AddMinutes(15);var identity=new SessionIdentity(id,username,tenant,role,expires,authVersion);
-  return new(Sign(identity),"Bearer",expires,identity);
+  await using var r=await q.ExecuteReaderAsync(stop);
+  if(!await r.ReadAsync(stop)) return null;
+  return new(r.GetString(0),r.GetString(1),r.GetString(2),r.GetString(3),r.GetString(4),r.GetInt32(5));
  }
+ static bool SameHash(string left,string right){var a=Encoding.UTF8.GetBytes(left);var b=Encoding.UTF8.GetBytes(right);return a.Length==b.Length&&CryptographicOperations.FixedTimeEquals(a,b);}
  bool Verify(string password,string stored) {
   try { var parts=stored.Split('$');if(parts.Length!=4||parts[0]!="pbkdf2-sha512"||parts[1]!="600000")return false;var salt=Decode(parts[2]);var expected=Decode(parts[3]);return CryptographicOperations.FixedTimeEquals(PasswordHash(password,salt),expected); } catch { return false; }
  }
@@ -65,7 +76,7 @@ sealed class IdentityStore(Database database,HomeSecurity homes,DistributedQuota
  }
  public async Task<bool> CreateMember(string username,string password,string tenantId,string role) {
   username=username.Trim();if(username.Length is <3 or >64||password.Length is <12 or >256||username.Any(char.IsControl)||role is not ("member" or "viewer"))return false;
-  var salt=RandomNumberGenerator.GetBytes(16);var hash=$"pbkdf2-sha512$600000${Encode(salt)}${Encode(PasswordHash(password,salt))}";
+  var hash=await PasswordHasherGate.Shared.RunCpu(()=>{var salt=RandomNumberGenerator.GetBytes(16);var started=Stopwatch.GetTimestamp();try{return $"pbkdf2-sha512$600000${Encode(salt)}${Encode(PasswordHash(password,salt))}";}finally{Observability.AuthHashDuration(Stopwatch.GetTimestamp()-started);}},CancellationToken.None);
   await using var c=await database.Open();await using var tx=await c.BeginTransactionAsync();
   await using var insert=new NpgsqlCommand("INSERT INTO auth_users(user_id,username,password_hash) VALUES(@id,@username,@hash) ON CONFLICT DO NOTHING",c,tx);insert.Parameters.AddWithValue("id",Guid.NewGuid().ToString("N"));insert.Parameters.AddWithValue("username",username);insert.Parameters.AddWithValue("hash",hash);if(await insert.ExecuteNonQueryAsync()==0)return false;
   await using var member=new NpgsqlCommand("INSERT INTO auth_memberships(user_id,tenant_id,role) SELECT user_id,@tenant,@role FROM auth_users WHERE username=@username AND EXISTS(SELECT 1 FROM auth_tenants WHERE tenant_id=@tenant)",c,tx);member.Parameters.AddWithValue("tenant",tenantId);member.Parameters.AddWithValue("username",username);member.Parameters.AddWithValue("role",role);if(await member.ExecuteNonQueryAsync()!=1){await tx.RollbackAsync();return false;}
@@ -78,11 +89,19 @@ sealed class IdentityStore(Database database,HomeSecurity homes,DistributedQuota
   await using(var membership=new NpgsqlCommand("INSERT INTO auth_memberships(user_id,tenant_id,role) VALUES(@user,@tenant,'owner')",c,tx)){membership.Parameters.AddWithValue("user",userId);membership.Parameters.AddWithValue("tenant",id);await membership.ExecuteNonQueryAsync();}
   await homes.ProvisionTenant(id,c,tx);await tx.CommitAsync();return(id,name);
  }
- public async Task<bool> ChangePassword(string userId,string currentPassword,string newPassword) {
-  if(newPassword.Length is <12 or >256)return false;await using var c=await database.Open();
-  await using var tx=await c.BeginTransactionAsync();await using var q=new NpgsqlCommand("SELECT password_hash FROM auth_users WHERE user_id=@id AND NOT disabled FOR UPDATE",c,tx);q.Parameters.AddWithValue("id",userId);var stored=(string?)await q.ExecuteScalarAsync();if(stored is null||!Verify(currentPassword,stored))return false;
-  var salt=RandomNumberGenerator.GetBytes(16);var hash=$"pbkdf2-sha512$600000${Encode(salt)}${Encode(PasswordHash(newPassword,salt))}";
-  await using var update=new NpgsqlCommand("UPDATE auth_users SET password_hash=@hash,token_version=token_version+1 WHERE user_id=@id RETURNING token_version",c,tx);update.Parameters.AddWithValue("id",userId);update.Parameters.AddWithValue("hash",hash);var version=Convert.ToInt32(await update.ExecuteScalarAsync());await tx.CommitAsync();await quota.AdvanceAuthVersionAsync(userId,version);return true;
+ public async Task<bool> ChangePassword(string userId,string currentPassword,string newPassword, CancellationToken stop = default) {
+  if(newPassword.Length is <12 or >256)return false;
+  string? stored;
+  {await using var read=await database.Open();await using var q=new NpgsqlCommand("SELECT password_hash FROM auth_users WHERE user_id=@id AND NOT disabled",read);q.Parameters.AddWithValue("id",userId);stored=(string?)await q.ExecuteScalarAsync(stop);}
+  if(stored is null){await PasswordHasherGate.Shared.RunCpu(()=>{var startedDummy=Stopwatch.GetTimestamp();try{return Verify(currentPassword,DummyPasswordHash);}finally{Observability.AuthHashDuration(Stopwatch.GetTimestamp()-startedDummy);}},stop);return false;}
+  var currentOk=await PasswordHasherGate.Shared.RunCpu(()=>{var started=Stopwatch.GetTimestamp();try{return Verify(currentPassword,stored);}finally{Observability.AuthHashDuration(Stopwatch.GetTimestamp()-started);}},stop);
+  if(!currentOk)return false;
+  var hash=await PasswordHasherGate.Shared.RunCpu(()=>{var salt=RandomNumberGenerator.GetBytes(16);var hashStarted=Stopwatch.GetTimestamp();try{return $"pbkdf2-sha512$600000${Encode(salt)}${Encode(PasswordHash(newPassword,salt))}";}finally{Observability.AuthHashDuration(Stopwatch.GetTimestamp()-hashStarted);}},stop);
+  await using var c=await database.Open();await using var tx=await c.BeginTransactionAsync(stop);
+  await using var check=new NpgsqlCommand("SELECT password_hash FROM auth_users WHERE user_id=@id AND NOT disabled FOR UPDATE",c,tx);check.Parameters.AddWithValue("id",userId);
+  var current=(string?)await check.ExecuteScalarAsync(stop);
+  if(current is null||!SameHash(current,stored))return false;
+  await using var update=new NpgsqlCommand("UPDATE auth_users SET password_hash=@hash,token_version=token_version+1 WHERE user_id=@id RETURNING token_version",c,tx);update.Parameters.AddWithValue("id",userId);update.Parameters.AddWithValue("hash",hash);var version=Convert.ToInt32(await update.ExecuteScalarAsync(stop));await tx.CommitAsync(stop);await quota.AdvanceAuthVersionAsync(userId,version);return true;
  }
  public async Task<bool> SetRole(string username,string tenantId,string role) {
   if(role is not ("member" or "viewer"))return false;await using var c=await database.Open();await using var tx=await c.BeginTransactionAsync();
@@ -104,20 +123,22 @@ static class IdentityEndpoints {
    QuotaDecision limit;try{limit=await quota.ConsumeLoginAsync(input.Username,quota.ClientIp(context));}catch(RedisException){Observability.QuotaUnavailable();context.Response.Headers.RetryAfter="2";return Results.Json(new {message="Dịch vụ giới hạn đăng nhập tạm thời không khả dụng."},statusCode:503);}
    if(!limit.Allowed){Observability.RateLimited();context.Response.Headers.RetryAfter=limit.RetryAfterSeconds.ToString();context.Response.Headers["X-RateLimit-Limit"]=limit.Limit.ToString();context.Response.Headers["X-RateLimit-Remaining"]="0";return Results.Json(new {message="Đăng nhập quá nhiều lần. Hãy thử lại sau."},statusCode:429);}
    context.Response.Headers["X-RateLimit-Limit"]=limit.Limit.ToString();context.Response.Headers["X-RateLimit-Remaining"]=limit.Remaining.ToString();
-   try {var result=await identities.Login(input);if(result is null)return Results.Unauthorized();await quota.PrimeAuthVersionAsync(result.User.UserId,result.User.AuthVersion);return Results.Ok(result);}
+   try {var result=await identities.Login(input,context.RequestAborted);if(result is null)return Results.Unauthorized();await quota.PrimeAuthVersionAsync(result.User.UserId,result.User.AuthVersion);return Results.Ok(result);}
+   catch(HashBusyException){context.Response.Headers.RetryAfter="2";return Results.Json(new {message="Máy chủ đang bận xác minh mật khẩu. Hãy thử lại sau."},statusCode:503);}
    catch(RedisException){Observability.QuotaUnavailable();context.Response.Headers.RetryAfter="2";return Results.Json(new {message="Dịch vụ phiên đăng nhập tạm thời không khả dụng."},statusCode:503);}
   });
   app.MapGet("/api/auth/session",(HttpContext ctx)=>Results.Ok(new {authenticated=true,user=ctx.User.Identity?.Name,tenantId=ctx.User.FindFirst("tenant_id")?.Value,role=ctx.User.FindFirst(ClaimTypes.Role)?.Value}));
   app.MapPost("/api/auth/users",async (CreateMemberInput input,HttpContext ctx,IdentityStore identities)=>{
    if(ctx.User.FindFirst(ClaimTypes.Role)?.Value!="owner")return Results.StatusCode(403);
    var tenant=ctx.User.FindFirst("tenant_id")?.Value;if(tenant is null)return Results.StatusCode(403);
-   return await identities.CreateMember(input.Username,input.Password,tenant,input.Role)?Results.Created("/api/auth/users",new {username=input.Username.Trim(),role=input.Role,tenantId=tenant}):Results.Conflict(new {message="Username đã tồn tại, role không hợp lệ hoặc mật khẩu không đạt yêu cầu tối thiểu 12 ký tự."});
+   try{return await identities.CreateMember(input.Username,input.Password,tenant,input.Role)?Results.Created("/api/auth/users",new {username=input.Username.Trim(),role=input.Role,tenantId=tenant}):Results.Conflict(new {message="Username đã tồn tại, role không hợp lệ hoặc mật khẩu không đạt yêu cầu tối thiểu 12 ký tự."});}
+   catch(HashBusyException){return Results.Json(new {message="Máy chủ đang bận xác minh mật khẩu. Hãy thử lại sau."},statusCode:503);}
   });
   app.MapPost("/api/auth/tenants",async (CreateTenantInput input,HttpContext ctx,IdentityStore identities)=>{
    if(!IsOwner(ctx.User))return Results.StatusCode(403);var user=ctx.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;if(user is null)return Results.StatusCode(403);
    return await identities.CreateTenant(user,input.Name) is { } tenant?Results.Created("/api/auth/tenants",new {tenantId=tenant.TenantId,name=tenant.Name,role="owner"}):Results.BadRequest(new {message="Tên household phải có từ 2 đến 80 ký tự."});
   });
-  app.MapPut("/api/auth/password",async (ChangePasswordInput input,HttpContext ctx,IdentityStore identities)=>await identities.ChangePassword(ctx.User.FindFirst(ClaimTypes.NameIdentifier)!.Value,input.CurrentPassword,input.NewPassword)?Results.NoContent():Results.BadRequest(new {message="Mật khẩu hiện tại không đúng hoặc mật khẩu mới phải có ít nhất 12 ký tự."}));
+  app.MapPut("/api/auth/password",async (ChangePasswordInput input,HttpContext ctx,IdentityStore identities)=>{try{return await identities.ChangePassword(ctx.User.FindFirst(ClaimTypes.NameIdentifier)!.Value,input.CurrentPassword,input.NewPassword,ctx.RequestAborted)?Results.NoContent():Results.BadRequest(new {message="Mật khẩu hiện tại không đúng hoặc mật khẩu mới phải có ít nhất 12 ký tự."});}catch(HashBusyException){return Results.Json(new {message="Máy chủ đang bận xác minh mật khẩu. Hãy thử lại sau."},statusCode:503);}});
   app.MapPut("/api/auth/users/{username}/role",async (string username,RoleInput input,HttpContext ctx,IdentityStore identities)=>{
    if(!IsOwner(ctx.User))return Results.StatusCode(403);var tenant=ctx.User.FindFirst("tenant_id")?.Value;if(tenant is null)return Results.StatusCode(403);
    return await identities.SetRole(username,tenant,input.Role)?Results.NoContent():Results.NotFound();

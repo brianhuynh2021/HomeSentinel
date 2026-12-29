@@ -7,6 +7,7 @@ namespace HomeSentinel.Lite;
 
 public sealed record LiteUser(string Id, string Username, string TenantId, string Role, int AuthVersion);
 public sealed record LiteReceipt(string State, bool SameContent);
+public sealed class LiteBusyException : Exception;
 
 public sealed class LiteStore : IDisposable
 {
@@ -79,7 +80,21 @@ public sealed class LiteStore : IDisposable
         tx.Commit();
     }
 
-    public LiteUser? Login(string username, string password)
+    static readonly string DummyPasswordHash = PasswordHash(Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));
+    sealed record LoginRow(string Id, string Username, string Hash, string Tenant, string Role, int AuthVersion);
+    public async Task<LiteUser?> LoginAsync(string username, string password, CancellationToken stop = default)
+    {
+        var row = ReadLogin(username);
+        await LiteHashGate.EnterAsync(stop);
+        bool ok;
+        try { ok = await Task.Run(() => VerifyPassword(password, row?.Hash ?? DummyPasswordHash), stop); }
+        finally { LiteHashGate.Exit(); }
+        if (row is null || !ok) return null;
+        var fresh = ReadLogin(username);
+        if (fresh is null || !SameHash(fresh.Hash, row.Hash)) return null;
+        return new(fresh.Id, fresh.Username, fresh.Tenant, fresh.Role, fresh.AuthVersion);
+    }
+    LoginRow? ReadLogin(string username)
     {
         using var connection = Open();
         using var command = connection.CreateCommand();
@@ -92,9 +107,13 @@ public sealed class LiteStore : IDisposable
         command.Parameters.AddWithValue("$u", username.Trim());
         using var reader = command.ExecuteReader();
         if (!reader.Read()) return null;
-        var hash = reader.GetString(2);
-        if (!VerifyPassword(password, hash)) return null;
-        return new(reader.GetString(0), reader.GetString(1), reader.GetString(3), reader.GetString(4), reader.GetInt32(5));
+        return new(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4), reader.GetInt32(5));
+    }
+    static bool SameHash(string left, string right)
+    {
+        var a = Encoding.UTF8.GetBytes(left);
+        var b = Encoding.UTF8.GetBytes(right);
+        return a.Length == b.Length && CryptographicOperations.FixedTimeEquals(a, b);
     }
 
     public bool Ping()
@@ -291,6 +310,12 @@ public sealed class LiteStore : IDisposable
         return Receipt(tenant, camera, eventId, hash);
     }
 
+    public void ReleaseSending(string tenant, string camera, string eventId)
+    {
+        using var connection = Open();
+        Exec(connection, null, "DELETE FROM receipts WHERE tenant_id=$t AND camera_id=$c AND event_id=$id AND state='sending'",
+            ("$t", tenant), ("$c", camera), ("$id", eventId));
+    }
     public void Complete(string tenant, string camera, string eventId, string state)
     {
         using var connection = Open();
@@ -388,4 +413,52 @@ public sealed class LiteStore : IDisposable
     static string Encode(byte[] value) => Convert.ToBase64String(value).TrimEnd('=').Replace('+', '-').Replace('/', '_');
     static byte[] Decode(string value) => Convert.FromBase64String(value.Replace('-', '+').Replace('_', '/') + new string('=', (4 - value.Length % 4) % 4));
     static DateTimeOffset ParseTime(string value) => DateTimeOffset.Parse(value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
+}
+
+public sealed class AsyncGate : IDisposable
+{
+    readonly SemaphoreSlim slots;
+    readonly int capacity;
+    readonly TimeSpan wait;
+    int waiting;
+    public AsyncGate(int concurrency, int queueLimit, TimeSpan wait)
+    {
+        if (concurrency < 1 || queueLimit < 0 || wait < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(concurrency));
+        slots = new SemaphoreSlim(concurrency, concurrency);
+        capacity = concurrency + queueLimit;
+        this.wait = wait;
+    }
+    public async Task EnterAsync(CancellationToken stop)
+    {
+        if (Interlocked.Increment(ref waiting) > capacity)
+        {
+            Interlocked.Decrement(ref waiting);
+            throw new LiteBusyException();
+        }
+        var acquired = false;
+        try { acquired = await slots.WaitAsync(wait, stop); }
+        catch
+        {
+            Interlocked.Decrement(ref waiting);
+            throw;
+        }
+        if (!acquired)
+        {
+            Interlocked.Decrement(ref waiting);
+            throw new LiteBusyException();
+        }
+    }
+    public void Exit()
+    {
+        slots.Release();
+        Interlocked.Decrement(ref waiting);
+    }
+    public void Dispose() => slots.Dispose();
+}
+
+static class LiteHashGate
+{
+    static readonly AsyncGate gate = new(1, 8, TimeSpan.FromSeconds(2));
+    public static Task EnterAsync(CancellationToken stop) => gate.EnterAsync(stop);
+    public static void Exit() => gate.Exit();
 }

@@ -89,7 +89,7 @@ app.MapGet("/api/health", (LiteStore db) =>
     return Results.Ok(new { status = "ok", database = "sqlite", quotaStore = "memory" });
 });
 
-app.MapPost("/api/auth/login", (LoginBody input, HttpContext ctx, LiteStore db, MemoryGate gate) =>
+app.MapPost("/api/auth/login", async (LoginBody input, HttpContext ctx, LiteStore db, MemoryGate gate) =>
 {
     var key = "login:" + (input.Username ?? "") + ":" + ctx.Connection.RemoteIpAddress;
     if (!gate.Allow(key, 20, TimeSpan.FromMinutes(5)))
@@ -99,7 +99,13 @@ app.MapPost("/api/auth/login", (LoginBody input, HttpContext ctx, LiteStore db, 
     }
     if (string.IsNullOrWhiteSpace(input.Username) || input.Username.Length > 64 || string.IsNullOrEmpty(input.Password) || input.Password.Length > 256)
         return Results.Unauthorized();
-    var user = db.Login(input.Username, input.Password);
+    LiteUser? user;
+    try { user = await db.LoginAsync(input.Username, input.Password, ctx.RequestAborted); }
+    catch (LiteBusyException)
+    {
+        ctx.Response.Headers.RetryAfter = "2";
+        return Results.Json(new { message = "Máy chủ đang bận xác minh mật khẩu. Hãy thử lại sau." }, statusCode: 503);
+    }
     if (user is null || input.TenantId is { Length: > 0 } tenant && tenant != user.TenantId) return Results.Unauthorized();
     var expires = DateTimeOffset.UtcNow.AddHours(12);
     return Results.Ok(new { accessToken = WriteJwt(user, expires, signingKey), tokenType = "Bearer", expiresAt = expires, user = new { userId = user.Id, username = user.Username, tenantId = user.TenantId, role = user.Role, authVersion = user.AuthVersion } });
@@ -287,31 +293,54 @@ static async Task<IResult> SendPhoto(HttpContext ctx, LiteStore db, IGuardMail m
     }
     var quotaReason = reason is "person" or "person_approaching" ? "person" : reason;
     var window = TimeSpan.FromSeconds(quotaReason == "person" ? 2 : 30);
-    if (!gate.Reserve(GuardMailWindowName(tenant, area, quotaReason), GuardMailCapName(tenant, quotaReason), 3, window))
-    {
-        ctx.Response.Headers.RetryAfter = quotaReason == "person" ? "2" : "30";
-        return Results.Json(new { message = quotaReason == "person" ? "Cảnh báo người vừa được gửi; hãy đợi 2 giây." : "Cảnh báo cùng loại vừa được kích hoạt; hãy đợi 30 giây." }, statusCode: 429);
-    }
-    if (digest is not null)
-    {
-        var previous = db.Reserve(tenant, camera, eventId, digest);
-        if (previous is not null) return ReceiptResult(previous);
-    }
+    var cameraKey = GuardMailWindowName(tenant, area, quotaReason);
+    var tenantKey = GuardMailCapName(tenant, quotaReason);
     try
     {
-        await mail.Send(recipients, reason, area, jpeg, ctx.RequestAborted, capturedAt);
-        if (digest is not null) db.Complete(tenant, camera, eventId, "sent");
-        return Results.Ok(new { sent = true, status = "sent", hasPhoto = true, recipientCount = recipients.Length });
-    }
-    catch (OperationCanceledException) when (ctx.RequestAborted.IsCancellationRequested) { throw; }
-    catch (Exception ex) when (ex is SmtpException or OperationCanceledException or InvalidOperationException)
-    {
-        if (digest is not null)
+        IResult? gated = null;
+        await LiteSmtpGate.Run(async _ =>
         {
-            db.Complete(tenant, camera, eventId, "unknown");
-            return ReceiptResult(new LiteReceipt("unknown", true));
-        }
-        return Results.Json(new { message = "Không gửi được email. Kiểm tra cấu hình SMTP và kết nối." }, statusCode: 502);
+            if (!gate.Reserve(cameraKey, tenantKey, 3, window, out var ticket))
+            {
+                ctx.Response.Headers.RetryAfter = quotaReason == "person" ? "2" : "30";
+                gated = Results.Json(new { message = quotaReason == "person" ? "Cảnh báo người vừa được gửi; hãy đợi 2 giây." : "Cảnh báo cùng loại vừa được kích hoạt; hãy đợi 30 giây." }, statusCode: 429);
+                return;
+            }
+            try
+            {
+                if (digest is not null)
+                {
+                    var previous = db.Reserve(tenant, camera, eventId, digest);
+                    if (previous is not null) { gated = ReceiptResult(previous); return; }
+                }
+                await mail.Send(recipients, reason, area, jpeg, ctx.RequestAborted, capturedAt);
+                if (digest is not null) db.Complete(tenant, camera, eventId, "sent");
+                gated = Results.Ok(new { sent = true, status = "sent", hasPhoto = true, recipientCount = recipients.Length });
+            }
+            catch (LiteSmtpBusyException)
+            {
+                gate.Release(cameraKey, tenantKey, ticket);
+                if (digest is not null) db.ReleaseSending(tenant, camera, eventId);
+                throw;
+            }
+            catch (OperationCanceledException) when (ctx.RequestAborted.IsCancellationRequested) { throw; }
+            catch (Exception ex) when (ex is SmtpException or OperationCanceledException or InvalidOperationException)
+            {
+                if (digest is not null)
+                {
+                    db.Complete(tenant, camera, eventId, "unknown");
+                    gated = ReceiptResult(new LiteReceipt("unknown", true));
+                    return;
+                }
+                gated = Results.Json(new { message = "Không gửi được email. Kiểm tra cấu hình SMTP và kết nối." }, statusCode: 502);
+            }
+        }, ctx.RequestAborted);
+        return gated ?? Results.StatusCode(500);
+    }
+    catch (LiteSmtpBusyException)
+    {
+        ctx.Response.Headers.RetryAfter = "2";
+        return Results.Json(new { message = "Hàng đợi gửi email đang đầy. Hãy thử lại." }, statusCode: 503);
     }
 }
 
@@ -448,6 +477,51 @@ public interface IGuardMail
     Task Send(IReadOnlyList<string> recipients, string reason, string camera, byte[]? jpeg, CancellationToken stop, DateTimeOffset? capturedAt);
 }
 
+public sealed class LiteSmtpBusyException : Exception;
+
+static class LiteSmtpGate
+{
+    const int SmtpTimeoutMs = 15_000;
+    static readonly int concurrency = Read("SMTP_MAX_CONCURRENCY", 2, 1, 4);
+    static readonly int queue = Read("SMTP_QUEUE_CAPACITY", 4, 0, 32);
+    static readonly int waitMs = ReadWait();
+    static readonly SemaphoreSlim slots = new(concurrency, concurrency);
+    static int waiting;
+    static int Read(string name, int fallback, int min, int max)
+    {
+        var raw = Environment.GetEnvironmentVariable(name);
+        if (string.IsNullOrWhiteSpace(raw)) return fallback;
+        if (!int.TryParse(raw, out var value) || value < min || value > max) throw new InvalidOperationException(name + " must be an integer from " + min + " to " + max + ".");
+        return value;
+    }
+    static int ReadWait()
+    {
+        var wait = Read("SMTP_QUEUE_WAIT_MS", 2000, 0, 4000);
+        if (wait + SmtpTimeoutMs >= 20_000) throw new InvalidOperationException("SMTP_QUEUE_WAIT_MS plus the 15 second SMTP timeout must stay below the 20 second sending reservation.");
+        return wait;
+    }
+    public static async Task Run(Func<CancellationToken, Task> send, CancellationToken stop)
+    {
+        if (Interlocked.Increment(ref waiting) > concurrency + queue)
+        {
+            Interlocked.Decrement(ref waiting);
+            throw new LiteSmtpBusyException();
+        }
+        var acquired = false;
+        try
+        {
+            acquired = await slots.WaitAsync(waitMs, stop);
+            if (!acquired) throw new LiteSmtpBusyException();
+            await send(stop);
+        }
+        finally
+        {
+            if (acquired) slots.Release();
+            Interlocked.Decrement(ref waiting);
+        }
+    }
+}
+
 public sealed class SmtpGuardMail : IGuardMail
 {
     readonly string host = Environment.GetEnvironmentVariable("GUARD_SMTP_HOST") ?? "";
@@ -456,7 +530,9 @@ public sealed class SmtpGuardMail : IGuardMail
     readonly string from = Environment.GetEnvironmentVariable("GUARD_SMTP_FROM") ?? "";
     readonly int port = int.TryParse(Environment.GetEnvironmentVariable("GUARD_SMTP_PORT"), out var parsed) ? parsed : 587;
     public bool Ready => !string.IsNullOrWhiteSpace(host) && !string.IsNullOrWhiteSpace(user) && !string.IsNullOrWhiteSpace(password) && MailAddress.TryCreate(from, out _) && port is > 0 and <= 65535;
-    public async Task Send(IReadOnlyList<string> recipients, string reason, string camera, byte[]? jpeg, CancellationToken stop, DateTimeOffset? capturedAt)
+    public Task Send(IReadOnlyList<string> recipients, string reason, string camera, byte[]? jpeg, CancellationToken stop, DateTimeOffset? capturedAt) =>
+        SendOnce(recipients, reason, camera, jpeg, stop, capturedAt);
+    async Task SendOnce(IReadOnlyList<string> recipients, string reason, string camera, byte[]? jpeg, CancellationToken stop, DateTimeOffset? capturedAt)
     {
         using var message = new MailMessage
         {
@@ -495,19 +571,44 @@ public sealed class MemoryGate
         }
     }
 
-    public bool Reserve(string cameraKey, string tenantKey, int cap, TimeSpan ttl)
+    readonly Dictionary<string, long> cameraTickets = new();
+    public bool Reserve(string cameraKey, string tenantKey, int cap, TimeSpan ttl, out long ticket)
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var span = (long)ttl.TotalMilliseconds;
         lock (gate)
         {
+            ticket = 0;
             if (onceUntil.TryGetValue(cameraKey, out var until) && until > now) return false;
             if (!windows.TryGetValue(tenantKey, out var queue)) windows[tenantKey] = queue = new();
             while (queue.Count > 0 && queue.Peek() <= now - span) queue.Dequeue();
             if (queue.Count >= cap) return false;
+            ticket = now;
+            cameraTickets[cameraKey] = ticket;
             onceUntil[cameraKey] = now + span;
             queue.Enqueue(now);
             return true;
+        }
+    }
+    public void Release(string cameraKey, string tenantKey, long ticket)
+    {
+        lock (gate)
+        {
+            if (cameraTickets.TryGetValue(cameraKey, out var current) && current == ticket)
+            {
+                cameraTickets.Remove(cameraKey);
+                onceUntil.Remove(cameraKey);
+            }
+            if (!windows.TryGetValue(tenantKey, out var queue) || queue.Count == 0) return;
+            var kept = new Queue<long>();
+            var removed = false;
+            while (queue.Count > 0)
+            {
+                var item = queue.Dequeue();
+                if (!removed && item == ticket) { removed = true; continue; }
+                kept.Enqueue(item);
+            }
+            windows[tenantKey] = kept;
         }
     }
 

@@ -88,6 +88,9 @@ sealed class NativeGuardStore(Database database) {
   await using var c=await database.Open();await using var q=new NpgsqlCommand("INSERT INTO guard_photo_receipts(tenant_id,camera_id,event_id,content_hash,state) VALUES(@tenant,@camera,@id,@hash,'sending') ON CONFLICT DO NOTHING",c);Bind(q,device,id);q.Parameters.AddWithValue("hash",hash);
   if(await q.ExecuteNonQueryAsync()==1)return null;return await Receipt(device,id,hash);
  }
+ public async Task ReleaseSending(GuardDeviceIdentity device,string id) {
+  await using var c=await database.Open();await using var q=new NpgsqlCommand("DELETE FROM guard_photo_receipts WHERE tenant_id=@tenant AND camera_id=@camera AND event_id=@id AND state='sending'",c);Bind(q,device,id);await q.ExecuteNonQueryAsync();
+ }
  public async Task Complete(GuardDeviceIdentity device,string id,string state) {
   await using var c=await database.Open();await using var q=new NpgsqlCommand("UPDATE guard_photo_receipts SET state=@state WHERE tenant_id=@tenant AND camera_id=@camera AND event_id=@id",c);Bind(q,device,id);q.Parameters.AddWithValue("state",state);await q.ExecuteNonQueryAsync();
  }

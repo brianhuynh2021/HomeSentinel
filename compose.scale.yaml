@@ -5,6 +5,9 @@ services:
       API_REQUESTS_PER_MINUTE: ${API_REQUESTS_PER_MINUTE:-10000}
       TRUST_PROXY_HEADERS: "true"
   worker:
+    # home-events has 12 partitions and one consumer group. Scale with
+    # docker compose -f compose.yaml -f compose.scale.yaml up -d --scale worker=2
+    # Keep replicas at or below 12. The default stack stays at one worker.
     ports: !reset []
   gateway:
     ports: !reset []

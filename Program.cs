@@ -41,7 +41,8 @@ var redisOptions=ConfigurationOptions.Parse(Environment.GetEnvironmentVariable("
 builder.Services.AddSingleton<IConnectionMultiplexer>(_=>ConnectionMultiplexer.Connect(redisOptions));
 builder.Services.AddSingleton<DistributedQuota>();
 builder.Services.AddHttpClient("gateway", client => { client.BaseAddress = new Uri(Environment.GetEnvironmentVariable("GATEWAY_URL") ?? "http://localhost:8081"); client.Timeout = TimeSpan.FromSeconds(8);client.DefaultRequestHeaders.Authorization=new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer",GatewayInternalAuth.RequiredToken()); });
-if (args.Contains("--worker")) { builder.Services.AddHostedService<HomeWorker>(); builder.Services.AddHostedService<VehicleEnrichmentWorker>(); }
+if (args.Contains("--worker")) { builder.Services.AddHostedService<HomeWorker>(); builder.Services.AddHostedService<HomeOfflineMonitor>(); builder.Services.AddHostedService<VehicleEnrichmentWorker>(); }
+else { _ = PasswordHasherGate.Shared; _ = SmtpDeliveryGate.Shared; }
 var app = builder.Build();
 Observability.Configure(app);
 app.Use(async (context,next) => {
@@ -132,7 +133,7 @@ sealed class Producer : IDisposable {
   using var activity=Observability.Events.StartActivity("homesentinel.event.publish",ActivityKind.Producer);
   activity?.SetTag("messaging.system","kafka");activity?.SetTag("messaging.destination.name","home-events");
   var headers=new Headers();if(activity is not null){headers.Add("traceparent",System.Text.Encoding.UTF8.GetBytes(activity.Id!));if(!string.IsNullOrEmpty(activity.TraceStateString))headers.Add("tracestate",System.Text.Encoding.UTF8.GetBytes(activity.TraceStateString));}
-  await producer.ProduceAsync("home-events",new Message<string,string> { Key = $"{e.TenantId}:{e.CameraId}", Value = JsonSerializer.Serialize(e),Headers=headers });
+  await producer.ProduceAsync("home-events",new Message<string,string> { Key = HomeSecurity.PartitionKey(e.TenantId!,e.CameraId), Value = JsonSerializer.Serialize(e),Headers=headers });
  }
  public Task SendHomeDeadLetter(string value) => producer.ProduceAsync("home-events-dead-letter", new Message<string,string> { Key = "invalid", Value = value });
  public void Dispose() => producer.Dispose();
